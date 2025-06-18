@@ -167,12 +167,12 @@ export default function CreateTicketPage() {
 
     try {
       const uploadedAttachments: TicketAttachment[] = [];
-      const filesToUpload = data.attachments || []; // Use form.getValues('attachments') or data.attachments
+      const filesToUpload = data.attachments || [];
       console.log(`Found ${filesToUpload.length} files to upload based on form data.`);
 
       for (const file of filesToUpload) {
           const filePath = `ticket-attachments/${ticketId}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
-          const fileStorageRef = storageRef(storage, filePath); // Use imported storage instance
+          const fileStorageRef = storageRef(storage, filePath); 
           console.log(`Preparing to upload ${file.name} to ${filePath}`);
 
           toast({ title: 'Uploading File...', description: `Starting upload for ${file.name}` });
@@ -220,7 +220,7 @@ export default function CreateTicketPage() {
           });
 
           uploadedAttachments.push({
-              id: `${Date.now()}-${file.name.replace(/\s+/g, '_')}`, // Simple ID for attachment object
+              id: `${Date.now()}-${file.name.replace(/\s+/g, '_')}`,
               name: file.name,
               type: file.type,
               size: file.size,
@@ -242,7 +242,7 @@ export default function CreateTicketPage() {
         source: data.source,
         serviceProduct: data.serviceProduct,
         address: data.address || '',
-        attachments: uploadedAttachments, // Include successfully uploaded attachments
+        attachments: uploadedAttachments, 
         createdByUserId: user.id,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -253,7 +253,7 @@ export default function CreateTicketPage() {
       };
       
       console.log("Attempting to save ticketData to Firestore:", JSON.stringify(ticketData, null, 2));
-      await setDoc(ticketDocRef, ticketData); // Use setDoc with the pre-generated ticketDocRef
+      await setDoc(ticketDocRef, ticketData); 
 
       toast({
         title: 'Ticket Created Successfully!',
@@ -446,15 +446,21 @@ export default function CreateTicketPage() {
           <CardContent>
             <div>
                 <Label htmlFor="attachments-input">Upload Files (Max {MAX_FILES} files, up to {MAX_FILE_SIZE_MB}MB each)</Label>
-                <Input id="attachments-input" type="file" onChange={handleFileChange} multiple className="cursor-pointer" accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt" disabled={isSubmitting} />
-                 <p className="text-xs text-muted-foreground mt-1">Accepted types: images, PDF, DOC, DOCX, XLS, XLSX, TXT.</p>
+                <Input 
+                    id="attachments-input" 
+                    type="file" 
+                    onChange={handleFileChange} 
+                    multiple 
+                    className="cursor-pointer" 
+                    accept="image/jpeg,image/jpg,image/png,image/gif,image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt" 
+                    disabled={isSubmitting} 
+                />
+                 <p className="text-xs text-muted-foreground mt-1">Accepted types: images (JPEG, PNG, GIF, etc.), PDF, DOC, DOCX, XLS, XLSX, TXT.</p>
                  
                 {form.formState.errors.attachments?.message && typeof form.formState.errors.attachments.message === 'string' && (
                   <p className="text-destructive text-sm mt-1">{form.formState.errors.attachments.message}</p>
                 )}
                 {Array.isArray(form.formState.errors.attachments) && form.formState.errors.attachments.map((error, index) => {
-                    // Individual file errors are now handled by `fileSchema`'s refine message.
-                    // This block can catch array-level errors like exceeding max files.
                     if (error && error.message) {
                         return <p key={`file-err-${index}`} className="text-destructive text-sm mt-1">{error.message}</p>;
                     }
@@ -490,3 +496,4 @@ export default function CreateTicketPage() {
   );
 }
     
+
