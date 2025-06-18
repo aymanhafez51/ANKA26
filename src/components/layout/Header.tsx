@@ -17,8 +17,8 @@ export function Header({ pageTitle }: HeaderProps) {
     <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container flex h-16 items-center justify-between max-w-full px-4 md:px-6">
         <div className="flex items-center gap-2 md:gap-4">
-          <div className="md:hidden">
-             {/* This assumes SidebarTrigger is designed to work with the ShadCN Sidebar for mobile */}
+          <div> {/* md:hidden class removed here */}
+             {/* This SidebarTrigger will now be visible on all screen sizes */}
             <SidebarTrigger />
           </div>
           <Link href="/" className="flex items-center gap-2">
@@ -44,3 +44,4 @@ export function Header({ pageTitle }: HeaderProps) {
     </header>
   );
 }
+
