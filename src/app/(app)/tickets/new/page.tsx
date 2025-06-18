@@ -26,7 +26,7 @@ const MAX_FILE_SIZE_MB = 5;
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 
 const fileSchema = z.custom<File>((val) => val instanceof File, 'Please upload a file')
-  .refine((file) => file.size <= MAX_FILE_SIZE_BYTES, `File size should be less than ${MAX_FILE_SIZE_MB}MB`);
+  .refine((file) => file.size <= MAX_FILE_SIZE_BYTES, `File size should be less than ${MAX_FILE_SIZE_MB}MB. Current: ${(file.size / (1024*1024)).toFixed(2)}MB`);
 
 const ticketFormSchema = z.object({
   customerName: z.string().min(1, 'Customer name is required'),
@@ -107,8 +107,24 @@ export default function CreateTicketPage() {
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
       const newFiles = Array.from(event.target.files);
-      const currentFiles = form.getValues('attachments') || [];
-      const allFiles = [...currentFiles, ...newFiles];
+      const currentFiles = form.getValues('attachments') || []; // Get current files from form state
+      let allFiles = [...currentFiles, ...newFiles];
+      let validationError = false;
+
+      // Validate new files individually for size
+      for (const file of newFiles) {
+        if (file.size > MAX_FILE_SIZE_BYTES) {
+          toast({
+            title: "File Too Large",
+            description: `File "${file.name}" (${(file.size / (1024*1024)).toFixed(2)}MB) exceeds the ${MAX_FILE_SIZE_MB}MB limit. It has not been added.`,
+            variant: "destructive",
+          });
+          validationError = true;
+        }
+      }
+      // Filter out oversized files from the list to be added
+      allFiles = allFiles.filter(file => file.size <= MAX_FILE_SIZE_BYTES);
+
 
       if (allFiles.length > MAX_FILES) {
         toast({
@@ -117,19 +133,21 @@ export default function CreateTicketPage() {
             variant: "destructive"
         });
         const limitedFiles = allFiles.slice(0, MAX_FILES);
-        setAttachedFilesClient(limitedFiles);
-        form.setValue("attachments", limitedFiles, { shouldValidate: true });
+        setAttachedFilesClient(limitedFiles); // Update UI state
+        form.setValue("attachments", limitedFiles, { shouldValidate: true }); // Update form state
       } else {
-        setAttachedFilesClient(allFiles);
-        form.setValue("attachments", allFiles, { shouldValidate: true });
+        setAttachedFilesClient(allFiles); // Update UI state
+        form.setValue("attachments", allFiles, { shouldValidate: true }); // Update form state
       }
+       // Clear the file input so the same file can be re-added if removed
+      event.target.value = '';
     }
   };
 
-  const removeFile = (fileName: string) => {
-    const updatedFiles = (form.getValues('attachments') || []).filter(file => file.name !== fileName);
-    setAttachedFilesClient(updatedFiles);
-    form.setValue("attachments", updatedFiles, { shouldValidate: true });
+  const removeFile = (fileNameToRemove: string) => {
+    const updatedFiles = (form.getValues('attachments') || []).filter(file => file.name !== fileNameToRemove);
+    setAttachedFilesClient(updatedFiles); // Update UI state
+    form.setValue("attachments", updatedFiles, { shouldValidate: true }); // Update form state
   };
 
   const onSubmit = async (data: TicketFormValues) => {
@@ -140,8 +158,6 @@ export default function CreateTicketPage() {
     setIsSubmitting(true);
 
     try {
-      // Generate a new document reference for the ticket in Firestore to get its ID.
-      // This ID will be used for both the Firestore document and the storage paths.
       const ticketDocRef = doc(collection(db, 'tickets'));
       const ticketId = ticketDocRef.id;
 
@@ -157,7 +173,7 @@ export default function CreateTicketPage() {
         const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
 
         uploadedAttachments.push({
-          id: `${Date.now()}-${file.name}`, // Using a more unique ID for the attachment record itself
+          id: `${Date.now()}-${file.name}`, 
           name: file.name,
           type: file.type,
           size: file.size,
@@ -174,11 +190,11 @@ export default function CreateTicketPage() {
         category: data.category,
         type: data.type,
         reason: data.reason,
-        orderNumber: data.orderNumber,
-        articleNumber: data.articleNumber,
+        orderNumber: data.orderNumber || '',
+        articleNumber: data.articleNumber || '',
         source: data.source,
         serviceProduct: data.serviceProduct,
-        address: data.address,
+        address: data.address || '',
         attachments: uploadedAttachments,
         createdByUserId: user.id,
         createdAt: serverTimestamp(),
@@ -189,7 +205,6 @@ export default function CreateTicketPage() {
         history: [],
       };
       
-      // Use setDoc with the pre-generated ticketDocRef to ensure the ID is consistent.
       await setDoc(ticketDocRef, ticketData);
 
       toast({
@@ -210,7 +225,14 @@ export default function CreateTicketPage() {
     }
   };
 
-  if (!user) return <p>Loading user information...</p>;
+  if (!user) {
+     return (
+      <div className="flex justify-center items-center h-screen">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        <p className="ml-4">Loading user information...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="py-8 space-y-6">
@@ -243,10 +265,12 @@ export default function CreateTicketPage() {
               <div>
                 <Label htmlFor="orderNumber">Order Number</Label>
                 <Input id="orderNumber" {...form.register('orderNumber')} />
+                 {form.formState.errors.orderNumber && <p className="text-destructive text-sm mt-1">{form.formState.errors.orderNumber.message}</p>}
               </div>
               <div>
                 <Label htmlFor="articleNumber">Article Number</Label>
                 <Input id="articleNumber" {...form.register('articleNumber')} />
+                {form.formState.errors.articleNumber && <p className="text-destructive text-sm mt-1">{form.formState.errors.articleNumber.message}</p>}
               </div>
             </CardContent>
           </Card>
@@ -256,7 +280,7 @@ export default function CreateTicketPage() {
           <CardHeader>
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                 <CardTitle className="text-lg">Ticket Details &amp; Description</CardTitle>
-                <Button type="button" onClick={handleGetAiSuggestions} disabled={isAiLoading} variant="outline" size="sm">
+                <Button type="button" onClick={handleGetAiSuggestions} disabled={isAiLoading || isSubmitting} variant="outline" size="sm">
                     {isAiLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
                     Get AI Suggestions
                 </Button>
@@ -351,6 +375,11 @@ export default function CreateTicketPage() {
                     />
                 {form.formState.errors.serviceProduct && <p className="text-destructive text-sm mt-1">{form.formState.errors.serviceProduct.message}</p>}
               </div>
+               <div>
+                <Label htmlFor="address">Address (Optional)</Label>
+                <Input id="address" {...form.register('address')} />
+                {form.formState.errors.address && <p className="text-destructive text-sm mt-1">{form.formState.errors.address.message}</p>}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -359,18 +388,25 @@ export default function CreateTicketPage() {
           <CardHeader><CardTitle className="text-lg">Attachments (Optional)</CardTitle></CardHeader>
           <CardContent>
             <div>
-                <Label htmlFor="attachments-input">Upload Files (Max {MAX_FILES}, up to {MAX_FILE_SIZE_MB}MB each)</Label>
-                <Input id="attachments-input" type="file" onChange={handleFileChange} multiple className="cursor-pointer" accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt" />
-                 <p className="text-xs text-muted-foreground mt-1">Attach relevant files (e.g., images, documents).</p>
+                <Label htmlFor="attachments-input">Upload Files (Max {MAX_FILES} files, up to {MAX_FILE_SIZE_MB}MB each)</Label>
+                <Input id="attachments-input" type="file" onChange={handleFileChange} multiple className="cursor-pointer" accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt" disabled={isSubmitting} />
+                 <p className="text-xs text-muted-foreground mt-1">Accepted types: images, PDF, DOC, DOCX, XLS, XLSX, TXT.</p>
                  {form.formState.errors.attachments && typeof form.formState.errors.attachments.message === 'string' && <p className="text-destructive text-sm mt-1">{form.formState.errors.attachments.message}</p>}
-                 {Array.isArray(form.formState.errors.attachments) && form.formState.errors.attachments.map((error, index) => error && <p key={index} className="text-destructive text-sm mt-1">{error.message}</p>)}
+                 {Array.isArray(form.formState.errors.attachments) && form.formState.errors.attachments.map((error, index) => {
+                    if (error && error.message) { // Check if error and error.message are defined
+                        return <p key={index} className="text-destructive text-sm mt-1">{error.message}</p>;
+                    }
+                    return null; // Or some fallback UI if error or error.message is undefined
+                 })}
+
 
                  {attachedFilesClient.length > 0 && (
                     <div className="mt-2 space-y-1 text-sm">
+                        <p className="font-medium">Selected files:</p>
                         {attachedFilesClient.map(file => (
-                        <div key={file.name} className="flex justify-between items-center p-1 bg-muted rounded">
+                        <div key={file.name + '-' + file.lastModified} className="flex justify-between items-center p-1 bg-muted rounded">
                             <span>{file.name} ({(file.size / (1024*1024)).toFixed(2)} MB)</span>
-                            <Button type="button" variant="ghost" size="sm" onClick={() => removeFile(file.name)} className="text-destructive hover:text-destructive">Remove</Button>
+                            <Button type="button" variant="ghost" size="sm" onClick={() => removeFile(file.name)} className="text-destructive hover:text-destructive" disabled={isSubmitting}>Remove</Button>
                         </div>
                         ))}
                     </div>
@@ -393,3 +429,4 @@ export default function CreateTicketPage() {
   );
 }
 
+    
