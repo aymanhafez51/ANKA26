@@ -61,6 +61,7 @@ export function AppShell({ children, pageTitle }: AppShellProps) {
   const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
   const [isClient, setIsClient] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true); 
 
   useEffect(() => {
     setIsClient(true);
@@ -72,6 +73,19 @@ export function AppShell({ children, pageTitle }: AppShellProps) {
       console.log("User not authenticated, redirect to login (mocked for now)");
     }
   }, [isAuthenticated, isLoading, router, isClient]);
+  
+  useEffect(() => {
+    if (isClient) {
+      const storedSidebarState = document.cookie
+        .split('; ')
+        .find(row => row.startsWith('sidebar_state='))
+        ?.split('=')[1];
+      if (storedSidebarState) {
+        setSidebarOpen(storedSidebarState === 'true');
+      }
+    }
+  }, [isClient]);
+
 
   if (!isClient || isLoading || !isAuthenticated) { // Keep showing loader until client-side auth check is complete
     return (
@@ -81,19 +95,6 @@ export function AppShell({ children, pageTitle }: AppShellProps) {
     );
   }
   
-  // Default open state for sidebar can be controlled here, or from cookie via SidebarProvider
-  const [sidebarOpen, setSidebarOpen] = useState(true); 
-  useEffect(() => {
-    const storedSidebarState = document.cookie
-      .split('; ')
-      .find(row => row.startsWith('sidebar_state='))
-      ?.split('=')[1];
-    if (storedSidebarState) {
-      setSidebarOpen(storedSidebarState === 'true');
-    }
-  }, []);
-
-
   return (
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
        <AppShellContent pageTitle={pageTitle}>
