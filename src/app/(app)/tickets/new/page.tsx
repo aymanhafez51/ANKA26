@@ -28,7 +28,7 @@ const ticketFormSchema = z.object({
   articleNumber: z.string().optional(),
   source: z.string().min(1, 'Source is required'),
   serviceProduct: z.string().min(1, 'Service/Product is required'),
-  address: z.string().optional(), // Kept in schema, removed from UI
+  address: z.string().optional(), 
   attachments: z.array(z.object({ name: z.string(), type: z.string(), size: z.number() })).optional(),
 });
 
@@ -96,7 +96,7 @@ export default function CreateTicketPage() {
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
       const filesArray = Array.from(event.target.files);
-      setAttachedFiles(prev => [...prev, ...filesArray].slice(0, 5)); // Limit to 5 files
+      setAttachedFiles(prev => [...prev, ...filesArray].slice(0, 5)); 
       
       const fileMetadata = filesArray.map(file => ({
         name: file.name,
@@ -124,7 +124,6 @@ export default function CreateTicketPage() {
   const onSubmit = async (data: TicketFormValues) => {
     setIsSubmitting(true);
     console.log('Ticket Data:', data);
-    // Simulate API call
     await new Promise(resolve => setTimeout(resolve, 1500));
     toast({
       title: 'Ticket Created (Mock)',
@@ -133,7 +132,6 @@ export default function CreateTicketPage() {
     form.reset();
     setAttachedFiles([]);
     setIsSubmitting(false);
-    // router.push('/tickets/my-created'); // Or to the new ticket's detail page
   };
   
   if (!user) return <p>Loading user information...</p>;
@@ -146,8 +144,8 @@ export default function CreateTicketPage() {
       </div>
 
       <form onSubmit={form.handleSubmit(onSubmit)} id="ticketForm" className="space-y-6">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <Card className="md:col-span-1">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6"> {/* Adjusted to md:grid-cols-2 */}
+          <Card> {/* Each card will now take 1 column on md screens */}
             <CardHeader><CardTitle className="text-lg">Customer Information</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div>
@@ -163,9 +161,9 @@ export default function CreateTicketPage() {
             </CardContent>
           </Card>
 
-          <Card className="md:col-span-2">
+          <Card> {/* Each card will now take 1 column on md screens */}
             <CardHeader><CardTitle className="text-lg">Order Details (Optional)</CardTitle></CardHeader>
-            <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <CardContent className="space-y-4"> {/* Changed to space-y-4 for vertical stacking */}
               <div>
                 <Label htmlFor="orderNumber">Order Number</Label>
                 <Input id="orderNumber" {...form.register('orderNumber')} />
