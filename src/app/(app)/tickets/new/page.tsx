@@ -28,7 +28,7 @@ const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 const fileSchema = z.custom<File>((val) => val instanceof File, 'Please upload a file')
   .refine(
     (file) => file.size <= MAX_FILE_SIZE_BYTES,
-    (file) => ({ // Changed to a function to correctly access file.size
+    (file) => ({ 
       message: `File size should be less than ${MAX_FILE_SIZE_MB}MB. Current: ${(file.size / (1024*1024)).toFixed(2)}MB`
     })
   );
@@ -112,7 +112,7 @@ export default function CreateTicketPage() {
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
       const newFilesInput = Array.from(event.target.files);
-      const currentFilesState = attachedFilesClient; // Use state for current files list
+      const currentFilesState = attachedFilesClient;
       let allValidNewFiles: File[] = [];
 
       for (const file of newFilesInput) {
@@ -142,7 +142,6 @@ export default function CreateTicketPage() {
         setAttachedFilesClient(combinedFiles); 
         form.setValue("attachments", combinedFiles, { shouldValidate: true }); 
       }
-      // Reset file input to allow selecting the same file again if removed and re-added.
       event.target.value = ''; 
     }
   };
@@ -160,33 +159,66 @@ export default function CreateTicketPage() {
     }
     setIsSubmitting(true);
 
-    try {
-      const ticketDocRef = doc(collection(db, 'tickets')); 
-      const ticketId = ticketDocRef.id;
+    const ticketDocRef = doc(collection(db, 'tickets')); 
+    const ticketId = ticketDocRef.id;
 
+    try {
       const uploadedAttachments: TicketAttachment[] = [];
-      const filesToUpload = data.attachments || [];
+      const filesToUpload = data.attachments || []; // These are File objects
 
       for (const file of filesToUpload) {
-        const filePath = `ticket-attachments/${ticketId}/${Date.now()}-${file.name}`;
-        const fileStorageRef = storageRef(storage, filePath);
-        
-        toast({ title: 'Uploading File', description: `Starting upload for ${file.name}` });
-        const uploadTask = uploadBytesResumable(fileStorageRef, file);
+          const filePath = `ticket-attachments/${ticketId}/${Date.now()}-${file.name}`;
+          const fileStorageRef = storageRef(storage, filePath);
 
-        await uploadTask; // Wait for the upload to complete
-        const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-        toast({ title: 'File Uploaded', description: `${file.name} uploaded successfully.` });
+          toast({ title: 'Uploading File...', description: `Starting upload for ${file.name}` });
+          
+          // Using Promise to handle uploadBytesResumable callbacks
+          const downloadURL = await new Promise<string>((resolve, reject) => {
+              const uploadTask = uploadBytesResumable(fileStorageRef, file);
 
-        uploadedAttachments.push({
-          id: `${Date.now()}-${file.name}`, 
-          name: file.name,
-          type: file.type,
-          size: file.size,
-          downloadURL: downloadURL,
-          storagePath: filePath,
-          uploadedAt: new Date().toISOString(),
-        });
+              uploadTask.on(
+                  'state_changed',
+                  (snapshot) => {
+                      const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+                      console.log(`Upload for ${file.name} is ${progress.toFixed(2)}% done`);
+                      // Here you could update a more granular UI progress indicator if needed
+                  },
+                  (error) => { // Handle unsuccessful uploads
+                      console.error(`Upload failed for ${file.name}:`, error);
+                      toast({
+                          title: 'Upload Failed',
+                          description: `Could not upload ${file.name}. Error: ${error.code}`, // Display Firebase error code
+                          variant: 'destructive',
+                      });
+                      reject(error); 
+                  },
+                  async () => { // Handle successful uploads on complete
+                      try {
+                          const url = await getDownloadURL(uploadTask.snapshot.ref);
+                          toast({ title: 'File Uploaded!', description: `${file.name} uploaded successfully.` });
+                          resolve(url); 
+                      } catch (getUrlError) {
+                          console.error(`Failed to get download URL for ${file.name}:`, getUrlError);
+                          toast({
+                              title: 'Error Getting Download URL',
+                              description: `Could not get download URL for ${file.name}.`,
+                              variant: 'destructive',
+                          });
+                          reject(getUrlError);
+                      }
+                  }
+              );
+          });
+
+          uploadedAttachments.push({
+              id: `${Date.now()}-${file.name}`, // Simple unique ID
+              name: file.name,
+              type: file.type,
+              size: file.size,
+              downloadURL: downloadURL,
+              storagePath: filePath,
+              uploadedAt: new Date().toISOString(),
+          });
       }
 
       const ticketData: Omit<Ticket, 'id'> = {
@@ -214,23 +246,16 @@ export default function CreateTicketPage() {
       await setDoc(ticketDocRef, ticketData);
 
       toast({
-        title: 'Ticket Created Successfully',
-        description: `Ticket for ${data.customerName} has been registered with ID: ${ticketId}.`,
+        title: 'Ticket Created Successfully!',
+        description: `Ticket for ${data.customerName} (ID: ${ticketId.substring(0,8)}...) has been registered.`,
       });
       form.reset();
       setAttachedFilesClient([]);
     } catch (error: any) {
-      console.error('Error creating ticket:', error);
-      // Log more details if available
-      if (error.code) { // Firebase error codes
-        console.error(`Firebase Error Code: ${error.code}, Message: ${error.message}`);
-      }
-      if (error.stack) {
-        console.error(error.stack);
-      }
+      console.error('Error creating ticket or uploading file:', error);
       toast({
         title: 'Ticket Creation Failed',
-        description: `An error occurred: ${error.message || 'Please check console for details.'}`,
+        description: `An error occurred: ${error.message || 'Please check console for details.'}`, // Display error message
         variant: 'destructive',
       });
     } finally {
@@ -247,8 +272,6 @@ export default function CreateTicketPage() {
     );
   }
   if (!user && !isUserLoading) {
-    // This case might occur briefly or if auth fails silently.
-    // Or redirect to login if preferred.
      return (
       <div className="flex justify-center items-center h-screen">
         <p>User not authenticated. Please log in.</p>
@@ -415,18 +438,15 @@ export default function CreateTicketPage() {
                 <Input id="attachments-input" type="file" onChange={handleFileChange} multiple className="cursor-pointer" accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt" disabled={isSubmitting} />
                  <p className="text-xs text-muted-foreground mt-1">Accepted types: images, PDF, DOC, DOCX, XLS, XLSX, TXT.</p>
                  
-                {/* Display array-level errors (e.g., max files exceeded) */}
                 {form.formState.errors.attachments?.message && typeof form.formState.errors.attachments.message === 'string' && (
                   <p className="text-destructive text-sm mt-1">{form.formState.errors.attachments.message}</p>
                 )}
-                {/* Display per-file errors (e.g., file size exceeded) */}
                 {Array.isArray(form.formState.errors.attachments) && form.formState.errors.attachments.map((error, index) => {
                     if (error && error.message) {
                         return <p key={`file-err-${index}`} className="text-destructive text-sm mt-1">{error.message}</p>;
                     }
                     return null;
                 })}
-
 
                  {attachedFilesClient.length > 0 && (
                     <div className="mt-2 space-y-1 text-sm">
