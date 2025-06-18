@@ -164,7 +164,7 @@ export default function CreateTicketPage() {
 
     try {
       const uploadedAttachments: TicketAttachment[] = [];
-      const filesToUpload = data.attachments || []; // These are File objects
+      const filesToUpload = data.attachments || [];
 
       for (const file of filesToUpload) {
           const filePath = `ticket-attachments/${ticketId}/${Date.now()}-${file.name}`;
@@ -172,36 +172,33 @@ export default function CreateTicketPage() {
 
           toast({ title: 'Uploading File...', description: `Starting upload for ${file.name}` });
           
-          // Using Promise to handle uploadBytesResumable callbacks
           const downloadURL = await new Promise<string>((resolve, reject) => {
               const uploadTask = uploadBytesResumable(fileStorageRef, file);
-
               uploadTask.on(
                   'state_changed',
                   (snapshot) => {
                       const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
                       console.log(`Upload for ${file.name} is ${progress.toFixed(2)}% done`);
-                      // Here you could update a more granular UI progress indicator if needed
                   },
-                  (error) => { // Handle unsuccessful uploads
+                  (error) => { 
                       console.error(`Upload failed for ${file.name}:`, error);
                       toast({
                           title: 'Upload Failed',
-                          description: `Could not upload ${file.name}. Error: ${error.code}`, // Display Firebase error code
+                          description: `Could not upload ${file.name}. Error: ${error.code || error.message}`,
                           variant: 'destructive',
                       });
                       reject(error); 
                   },
-                  async () => { // Handle successful uploads on complete
+                  async () => { 
                       try {
                           const url = await getDownloadURL(uploadTask.snapshot.ref);
                           toast({ title: 'File Uploaded!', description: `${file.name} uploaded successfully.` });
                           resolve(url); 
-                      } catch (getUrlError) {
+                      } catch (getUrlError: any) {
                           console.error(`Failed to get download URL for ${file.name}:`, getUrlError);
                           toast({
                               title: 'Error Getting Download URL',
-                              description: `Could not get download URL for ${file.name}.`,
+                              description: `Could not get download URL for ${file.name}. Error: ${getUrlError.code || getUrlError.message}`,
                               variant: 'destructive',
                           });
                           reject(getUrlError);
@@ -211,7 +208,7 @@ export default function CreateTicketPage() {
           });
 
           uploadedAttachments.push({
-              id: `${Date.now()}-${file.name}`, // Simple unique ID
+              id: `${Date.now()}-${file.name.replace(/\s+/g, '_')}`, // Unique ID, spaces replaced
               name: file.name,
               type: file.type,
               size: file.size,
@@ -233,7 +230,7 @@ export default function CreateTicketPage() {
         source: data.source,
         serviceProduct: data.serviceProduct,
         address: data.address || '',
-        attachments: uploadedAttachments,
+        attachments: uploadedAttachments, // Ensure this is assigned
         createdByUserId: user.id,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -243,6 +240,7 @@ export default function CreateTicketPage() {
         history: [],
       };
       
+      console.log("Attempting to save ticketData to Firestore:", JSON.stringify(ticketData, null, 2));
       await setDoc(ticketDocRef, ticketData);
 
       toast({
@@ -252,10 +250,10 @@ export default function CreateTicketPage() {
       form.reset();
       setAttachedFilesClient([]);
     } catch (error: any) {
-      console.error('Error creating ticket or uploading file:', error);
+      console.error('Error creating ticket or during file upload process:', error);
       toast({
         title: 'Ticket Creation Failed',
-        description: `An error occurred: ${error.message || 'Please check console for details.'}`, // Display error message
+        description: `An error occurred: ${error.message || 'Please check console for details.'}`,
         variant: 'destructive',
       });
     } finally {
