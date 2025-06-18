@@ -15,14 +15,9 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Mock user data for different roles
-// Export MOCK_USERS so it can be used on the login page
-export const MOCK_USERS: Record<Role, User> = {
-  Agent: { id: 'agent-001', name: 'Alex Agent', email: 'agent@anka.com', role: 'Agent', status: 'Active', createdAt: new Date().toISOString(), avatar: 'https://placehold.co/100x100.png' },
-  Supervisor: { id: 'supervisor-001', name: 'Sam Supervisor', email: 'supervisor@anka.com', role: 'Supervisor', status: 'Active', createdAt: new Date().toISOString(), avatar: 'https://placehold.co/100x100.png' },
-  Admin: { id: 'admin-001', name: 'Adam Admin', email: 'admin@anka.com', role: 'Admin', status: 'Active', createdAt: new Date().toISOString(), avatar: 'https://placehold.co/100x100.png' },
-  Owner: { id: 'owner-001', name: 'Olivia Owner', email: 'owner@anka.com', role: 'Owner', status: 'Active', createdAt: new Date().toISOString(), avatar: 'https://placehold.co/100x100.png' },
-};
+// Mock user data has been removed.
+// This object is kept for type consistency but will be empty.
+export const MOCK_USERS: Record<Role, User> = {} as Record<Role, User>;
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -32,10 +27,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     // Simulate loading user from storage or API
     // For demo, default to null until login, or load from localStorage if role was switched
     const storedRole = localStorage.getItem('anka-user-role') as Role | null;
-    if (storedRole && MOCK_USERS[storedRole]) {
+    if (storedRole && MOCK_USERS[storedRole]) { // MOCK_USERS[storedRole] will likely be undefined now
         setUser(MOCK_USERS[storedRole]);
+    } else {
+        setUser(null); // Ensure user is null if no valid stored role or MOCK_USERS entry
     }
-    // If no stored role, user remains null, requiring login.
     setIsLoading(false);
   }, []);
 
@@ -52,9 +48,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
   
   const setUserRole = (role: Role) => {
+    // This function will effectively do nothing if MOCK_USERS is empty,
+    // or could be updated to fetch a real user by role.
     if (MOCK_USERS[role]) {
       setUser(MOCK_USERS[role]);
       localStorage.setItem('anka-user-role', role);
+    } else {
+      // Handle case where mock user for role doesn't exist (e.g., log a warning or set user to null)
+      console.warn(`Mock user for role "${role}" not found. User not changed.`);
+      // setUser(null); // Optionally clear user if the role switch fails
     }
   };
 
@@ -83,4 +85,3 @@ export const useAuth = () => {
   }
   return context;
 };
-

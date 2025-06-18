@@ -1,21 +1,22 @@
+
 'use client';
 
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { BarChart, LineChart, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell } from 'lucide-react';
+import { BarChart, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import Image from 'next/image';
 
 // Mock data for dashboard cards
 const metrics = [
-  { title: 'My Actionable Queue', value: '12', icon: ListFilter, color: 'text-primary' , forRoles: ['Agent', 'Supervisor']},
-  { title: 'Total Open Tickets', value: '78', icon: BarChart, color: 'text-accent' , forRoles: ['Supervisor', 'Admin', 'Owner']},
-  { title: 'Tickets Closed Today', value: '5', icon: CheckCircle, color: 'text-green-500', forRoles: ['Agent', 'Supervisor', 'Admin', 'Owner'] },
-  { title: 'SLA At Risk', value: '3', icon: AlertTriangle, color: 'text-yellow-500', forRoles: ['Agent', 'Supervisor', 'Admin', 'Owner'] },
-  { title: 'Overdue Tickets', value: '1', icon: Clock, color: 'text-destructive' , forRoles: ['Supervisor', 'Admin', 'Owner']},
-  { title: 'Team Performance', value: '85%', icon: Users, color: 'text-blue-500', forRoles: ['Supervisor'] },
+  { title: 'My Actionable Queue', value: '0', icon: ListFilter, color: 'text-primary' , forRoles: ['Agent', 'Supervisor']}, // Value changed to 0
+  { title: 'Total Open Tickets', value: '0', icon: BarChart, color: 'text-accent' , forRoles: ['Supervisor', 'Admin', 'Owner']}, // Value changed to 0
+  { title: 'Tickets Closed Today', value: '0', icon: CheckCircle, color: 'text-green-500', forRoles: ['Agent', 'Supervisor', 'Admin', 'Owner'] }, // Value changed to 0
+  { title: 'SLA At Risk', value: '0', icon: AlertTriangle, color: 'text-yellow-500', forRoles: ['Agent', 'Supervisor', 'Admin', 'Owner'] }, // Value changed to 0
+  { title: 'Overdue Tickets', value: '0', icon: Clock, color: 'text-destructive' , forRoles: ['Supervisor', 'Admin', 'Owner']}, // Value changed to 0
+  { title: 'Team Performance', value: 'N/A', icon: Users, color: 'text-blue-500', forRoles: ['Supervisor'] }, // Value changed to N/A
 ];
 
 export default function DashboardPage() {
@@ -28,7 +29,9 @@ export default function DashboardPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight font-headline">Dashboard</h1>
-          <p className="text-muted-foreground">Welcome back, {user?.name}! Here's an overview of your support operations.</p>
+          <p className="text-muted-foreground">
+            {user ? `Welcome back, ${user.name}!` : 'Welcome!'} Here's an overview of your support operations.
+          </p>
         </div>
         {user && (user.role === 'Agent' || user.role === 'Supervisor' || user.role === 'Admin') && (
           <Button asChild size="lg">
@@ -52,6 +55,20 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
         ))}
+         {userMetrics.length === 0 && !user && (
+          <Card className="md:col-span-2 lg:col-span-3 xl:col-span-3 shadow-lg">
+            <CardContent className="pt-6">
+              <p className="text-muted-foreground text-center">Login to view dashboard metrics.</p>
+            </CardContent>
+          </Card>
+        )}
+         {userMetrics.length === 0 && user && (
+          <Card className="md:col-span-2 lg:col-span-3 xl:col-span-3 shadow-lg">
+            <CardContent className="pt-6">
+              <p className="text-muted-foreground text-center">No metrics available for your role or no data to display.</p>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -61,7 +78,6 @@ export default function DashboardPage() {
             <CardDescription>Recent trends in ticket creation and resolution.</CardDescription>
           </CardHeader>
           <CardContent>
-            {/* Placeholder for chart */}
             <div className="h-[300px] flex items-center justify-center bg-muted/50 rounded-md">
               <Image src="https://placehold.co/600x300.png" alt="Ticket Volume Chart Placeholder" data-ai-hint="line chart" width={600} height={300} className="object-cover rounded-md" />
             </div>
@@ -74,19 +90,11 @@ export default function DashboardPage() {
             <CardDescription>Latest updates and important notifications.</CardDescription>
           </CardHeader>
           <CardContent>
-             {/* Placeholder for activity feed */}
             <div className="space-y-4">
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className="flex items-start gap-3 p-3 bg-secondary/30 rounded-md">
-                  <div className="bg-primary text-primary-foreground rounded-full h-8 w-8 flex items-center justify-center shrink-0 mt-1">
-                    <Bell className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">New high-priority ticket assigned</p>
-                    <p className="text-xs text-muted-foreground">Ticket #T{1024+i} requires immediate attention. Assigned {i*5 + 2}m ago.</p>
-                  </div>
-                </div>
-              ))}
+               <div className="text-center text-muted-foreground p-4 border-2 border-dashed rounded-md min-h-[150px] flex flex-col justify-center items-center">
+                <Bell className="mx-auto h-10 w-10 mb-2" />
+                <p>No recent activity to display.</p>
+              </div>
             </div>
             <Button variant="link" className="mt-4 w-full" asChild>
                 <Link href="/notifications">View all activity</Link>
@@ -94,7 +102,6 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
-       {/* Placeholder for a sortable/filterable ticket table relevant to the user */}
        <Card className="shadow-lg">
           <CardHeader>
             <CardTitle>My Open Tickets</CardTitle>
@@ -102,7 +109,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="h-[200px] flex items-center justify-center bg-muted/50 rounded-md">
-               <p className="text-muted-foreground">Ticket table will be displayed here.</p>
+               <p className="text-muted-foreground">Ticket table will be displayed here. No open tickets found.</p>
             </div>
              <Button variant="outline" className="mt-4 w-full" asChild>
                 <Link href="/tickets/my-created">View all my tickets</Link>

@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useAuth, MOCK_USERS } from '@/contexts/AuthContext'; // Assuming MOCK_USERS is exported or accessible
+import { useAuth } from '@/contexts/AuthContext'; // MOCK_USERS import removed as it's empty
 import { APP_NAME } from '@/config/site';
 import { Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -30,22 +30,17 @@ const loginFormSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginFormSchema>;
 
-// Re-export MOCK_USERS if not already done in AuthContext, or define a subset here for login
-// For simplicity, assuming MOCK_USERS is available. If not, we'd use a specific user like:
-// const defaultLoginUser = { id: 'admin-001', name: 'Adam Admin', email: 'admin@anka.com', role: 'Admin', status: 'Active', createdAt: new Date().toISOString(), avatar: 'https://placehold.co/100x100.png' };
-
-
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login } = useAuth(); // login function from context might not be usable without real users
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
     defaultValues: {
-      email: 'admin@anka.com', // Pre-fill for demo as in image
-      password: 'password', // Pre-fill for demo
+      email: '', // Pre-fill removed
+      password: '', // Pre-fill removed
     },
   });
 
@@ -54,35 +49,16 @@ export default function LoginPage() {
     // Simulate API call
     await new Promise(resolve => setTimeout(resolve, 1000));
 
-    // Basic mock login: if email and password are provided, log in as Admin.
-    // In a real app, you'd verify credentials against a backend.
-    if (data.email && data.password) {
-      // For demo, log in as Admin or a specific role.
-      // Ensure MOCK_USERS.Admin exists or choose another role.
-      const userToLogin = MOCK_USERS['Admin'] || MOCK_USERS['Agent'];
-      if (userToLogin) {
-        login(userToLogin);
-        toast({
-          title: 'Login Successful',
-          description: `Welcome back, ${userToLogin.name}!`,
-        });
-        router.push('/');
-      } else {
-        toast({
-          title: 'Login Failed',
-          description: 'Mock user data not found for login.',
-          variant: 'destructive',
-        });
-        setIsLoading(false);
-      }
-    } else {
-      toast({
-        title: 'Login Failed',
-        description: 'Invalid credentials.',
-        variant: 'destructive',
-      });
-      setIsLoading(false);
-    }
+    // Since MOCK_USERS is now empty, the previous mock login logic is removed.
+    // In a real app, you'd verify credentials against a backend here.
+    // For now, we'll just show a message indicating no users are available.
+    toast({
+      title: 'Login Attempted',
+      description: 'No user data available for login. Please configure user authentication.',
+      variant: 'destructive',
+    });
+    setIsLoading(false);
+    // Do not call login() or router.push('/') as there's no valid user to log in.
   };
 
   return (
@@ -106,6 +82,7 @@ export default function LoginPage() {
                 type="email"
                 {...form.register('email')}
                 className="bg-input border-border focus:ring-primary"
+                placeholder="you@example.com"
               />
               {form.formState.errors.email && (
                 <p className="text-sm text-destructive">{form.formState.errors.email.message}</p>
@@ -118,6 +95,7 @@ export default function LoginPage() {
                 type="password"
                 {...form.register('password')}
                 className="bg-input border-border focus:ring-primary"
+                placeholder="••••••••"
               />
               {form.formState.errors.password && (
                 <p className="text-sm text-destructive">{form.formState.errors.password.message}</p>
@@ -135,10 +113,6 @@ export default function LoginPage() {
               Sign Up
             </Link>
           </p>
-          {/* Optional: Add a "Forgot password?" link here if needed */}
-          {/* <Link href="/forgot-password" className="text-sm font-medium text-primary hover:underline">
-            Forgot password?
-          </Link> */}
         </CardFooter>
       </Card>
     </div>

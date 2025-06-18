@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { Notification } from '@/types';
@@ -14,34 +15,8 @@ interface NotificationContextType {
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 
-const mockNotifications: Notification[] = [
-  {
-    id: '1',
-    title: 'New Ticket Assigned',
-    description: 'Ticket #123: "Login Issue" has been assigned to you.',
-    createdAt: new Date(Date.now() - 1000 * 60 * 5).toISOString(), // 5 minutes ago
-    isRead: false,
-    link: '/tickets/123',
-    type: 'ticket',
-  },
-  {
-    id: '2',
-    title: 'SLA Breach Warning',
-    description: 'Ticket #120: "Payment Failed" is at risk of SLA breach.',
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(), // 2 hours ago
-    isRead: true,
-    link: '/tickets/120',
-    type: 'ticket',
-  },
-  {
-    id: '3',
-    title: 'System Maintenance',
-    description: 'Scheduled maintenance tonight at 2 AM.',
-    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(), // 1 day ago
-    isRead: false,
-    type: 'system',
-  },
-];
+// Mock notifications have been removed.
+const mockNotifications: Notification[] = [];
 
 
 export const NotificationProvider = ({ children }: { children: React.ReactNode }) => {
