@@ -122,7 +122,7 @@ export default function CreateTicketPage() {
 
   return (
     <div className="py-8">
-      <Card className="max-w-6xl mx-auto shadow-xl">
+      <Card className="shadow-xl">
         <CardHeader>
           <CardTitle className="text-3xl font-bold font-headline">Create New Ticket</CardTitle>
           <CardDescription>Fill in the details below to register a new support ticket.</CardDescription>
