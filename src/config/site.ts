@@ -1,3 +1,4 @@
+
 import type { NavItem, Role } from '@/types';
 import { LayoutDashboard, TicketPlus, Settings, Users, Group, ListChecks, Bell, BarChart3, UserCircle, LifeBuoy, FileText, Search } from 'lucide-react';
 
@@ -47,4 +48,4 @@ export const TICKET_TYPES = ['Complaint', 'Request', 'Inquiry', 'Problem'];
 export const TICKET_REASONS = ['Login Issue', 'Payment Failed', 'Software Bug', 'How-to Question', 'Service Outage'];
 export const TICKET_SOURCES = ['Email', 'Phone', 'Chat', 'Web Portal', 'Social Media'];
 export const TICKET_SERVICE_PRODUCTS = ['Product A', 'Product B', 'Service X', 'Service Y', 'General Account'];
-export const TICKET_STATUSES: string[] = ['New', 'Open', 'Pending', 'On Hold', 'Resolved', 'Closed
+export const TICKET_STATUSES: string[] = ['New', 'Open', 'Pending', 'On Hold', 'Resolved', 'Closed'];

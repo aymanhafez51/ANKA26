@@ -90,4 +90,7 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
 export const useNotifications = () => {
   const context = useContext(NotificationContext);
   if (context === undefined) {
-    throw new Error('use
+    throw new Error('useNotifications must be used within a NotificationProvider');
+  }
+  return context;
+};
