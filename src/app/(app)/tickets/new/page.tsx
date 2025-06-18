@@ -160,6 +160,7 @@ export default function CreateTicketPage() {
       return;
     }
     setIsSubmitting(true);
+    console.log('Form submitted. User:', user.id, 'Data:', data);
 
     const ticketDocRef = doc(collection(db, 'tickets')); 
     const ticketId = ticketDocRef.id;
@@ -168,10 +169,9 @@ export default function CreateTicketPage() {
     try {
       const uploadedAttachments: TicketAttachment[] = [];
       const filesToUpload = data.attachments || []; 
-      console.log(`Found ${filesToUpload.length} files to attempt upload.`);
+      console.log(`Found ${filesToUpload.length} files to attempt upload for ticket ${ticketId}.`);
 
       const uploadPromises = filesToUpload.map(file => {
-        // Simplified storage path: directly under 'ticket-attachments' with a timestamp and sanitized filename
         const filePath = `ticket-attachments/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
         const fileStorageRef = storageRef(storage, filePath); 
         console.log(`Preparing to upload ${file.name} to ${filePath}`);
@@ -188,7 +188,6 @@ export default function CreateTicketPage() {
                 (snapshot) => {
                     const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
                     console.log(`Upload for ${file.name} is ${progress.toFixed(2)}% done. State: ${snapshot.state}`);
-                    // You could update a progress UI here if needed
                 },
                 (error) => { 
                     console.error(`UPLOAD TASK ERROR for ${file.name}: Code: ${error.code || 'N/A'}, Message: ${error.message}`, error);
@@ -230,7 +229,6 @@ export default function CreateTicketPage() {
         });
       });
 
-      // Wait for all file uploads to complete
       if (uploadPromises.length > 0) {
         console.log('Waiting for all attachment uploads to complete...');
         const settledAttachments = await Promise.all(uploadPromises);
@@ -258,7 +256,7 @@ export default function CreateTicketPage() {
         status: 'New',
         priority: 'Medium',
         slaStatus: null,
-        history: [],
+        history: [], // Start with empty history, can add 'created' event later
       };
       
       console.log("Attempting to save ticketData to Firestore:", JSON.stringify(ticketData, null, 2));
