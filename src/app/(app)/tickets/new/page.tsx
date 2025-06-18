@@ -16,9 +16,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Loader2, Save, Wand2 } from 'lucide-react';
 import { TICKET_CATEGORIES, TICKET_TYPES, TICKET_REASONS, TICKET_SOURCES, TICKET_SERVICE_PRODUCTS } from '@/config/site';
 import { useToast } from '@/hooks/use-toast';
-import { db, storage } from '@/lib/firebase'; // Ensure storage is imported
+import { db, storage } from '@/lib/firebase';
 import { collection, serverTimestamp, doc, setDoc } from 'firebase/firestore';
-import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage'; // Firebase storage functions
+import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import type { Ticket, TicketAttachment } from '@/types';
 
 const MAX_FILES = 5;
@@ -161,17 +161,19 @@ export default function CreateTicketPage() {
     }
     setIsSubmitting(true);
 
+    // Generate a new Firestore document reference and get its ID *before* uploads
     const ticketDocRef = doc(collection(db, 'tickets')); 
-    const ticketId = ticketDocRef.id;
-    console.log('Generated Ticket ID for Firestore and Storage paths:', ticketId);
+    const ticketId = ticketDocRef.id; // Use this ID for the ticket document
+    console.log('Generated Ticket ID for Firestore doc and potentially for Storage paths (though path simplified):', ticketId);
 
     try {
       const uploadedAttachments: TicketAttachment[] = [];
-      const filesToUpload = data.attachments || [];
+      const filesToUpload = data.attachments || []; 
       console.log(`Found ${filesToUpload.length} files to upload based on form data.`);
 
       for (const file of filesToUpload) {
-          const filePath = `ticket-attachments/${ticketId}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
+          // Simplified storage path: directly under 'ticket-attachments' with a timestamp and sanitized filename
+          const filePath = `ticket-attachments/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
           const fileStorageRef = storageRef(storage, filePath); 
           console.log(`Preparing to upload ${file.name} to ${filePath}`);
 
@@ -220,7 +222,7 @@ export default function CreateTicketPage() {
           });
 
           uploadedAttachments.push({
-              id: `${Date.now()}-${file.name.replace(/\s+/g, '_')}`,
+              id: `${Date.now()}-${file.name.replace(/\s+/g, '_')}`, // Unique ID for the attachment record
               name: file.name,
               type: file.type,
               size: file.size,
@@ -253,7 +255,7 @@ export default function CreateTicketPage() {
       };
       
       console.log("Attempting to save ticketData to Firestore:", JSON.stringify(ticketData, null, 2));
-      await setDoc(ticketDocRef, ticketData); 
+      await setDoc(ticketDocRef, ticketData); // Use setDoc with the pre-generated ticketDocRef
 
       toast({
         title: 'Ticket Created Successfully!',
@@ -265,7 +267,7 @@ export default function CreateTicketPage() {
       console.error('MAIN SUBMIT CATCH: Error creating ticket or during file upload process:', error);
       toast({
         title: 'Ticket Creation Failed',
-        description: `An error occurred: ${error.message || 'Please check console for details.'}. Attachments may not have uploaded.`,
+        description: `An error occurred: ${error.message || 'Please check console for details.'}. Attachments may not have uploaded. Ensure Firebase Storage rules allow writes.`,
         variant: 'destructive',
         duration: 10000,
       });
@@ -496,4 +498,3 @@ export default function CreateTicketPage() {
   );
 }
     
-
