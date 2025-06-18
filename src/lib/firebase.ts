@@ -1,68 +1,68 @@
 
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, type Auth } from 'firebase/auth';
+import { getFirestore, type Firestore } from 'firebase/firestore';
 // import { getStorage } from 'firebase/storage'; // If you need storage
 
-const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
-const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
-const storageBucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
-const messagingSenderId = process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID;
-const appId = process.env.NEXT_PUBLIC_FIREBASE_APP_ID;
-
-if (!apiKey || apiKey === "YOUR_API_KEY" || !authDomain || !projectId || !storageBucket || !messagingSenderId || !appId) {
-  console.warn(
-    "Firebase configuration is missing or uses placeholder values in your .env file. " +
-    "Please ensure all NEXT_PUBLIC_FIREBASE_... environment variables are set correctly. " +
-    "Current API Key loaded: " + apiKey
-  );
-}
-
-const firebaseConfig = {
-  apiKey: apiKey,
-  authDomain: authDomain,
-  projectId: projectId,
-  storageBucket: storageBucket,
-  messagingSenderId: messagingSenderId,
-  appId: appId,
+const configValues = {
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
   // measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID, // Optional
 };
 
+const checkConfigValue = (value: string | undefined, name: string, envVarName: string) => {
+  if (!value || value.trim() === "" || value.includes("YOUR_") || value === `YOUR_${name.toUpperCase()}`) {
+    const errorMessage = `Firebase ${name} is missing, empty, or appears to be a placeholder in your .env file. ` +
+      `Please ensure ${envVarName} is correctly set. Current value: '${value}'`;
+    console.error(errorMessage);
+    throw new Error(errorMessage);
+  }
+  return value;
+};
+
+const checkedConfig = {
+  apiKey: checkConfigValue(configValues.apiKey, "API Key", "NEXT_PUBLIC_FIREBASE_API_KEY"),
+  authDomain: checkConfigValue(configValues.authDomain, "Auth Domain", "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN"),
+  projectId: checkConfigValue(configValues.projectId, "Project ID", "NEXT_PUBLIC_FIREBASE_PROJECT_ID"),
+  storageBucket: checkConfigValue(configValues.storageBucket, "Storage Bucket", "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET"),
+  messagingSenderId: checkConfigValue(configValues.messagingSenderId, "Messaging Sender ID", "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID"),
+  appId: checkConfigValue(configValues.appId, "App ID", "NEXT_PUBLIC_FIREBASE_APP_ID"),
+  // measurementId: configValues.measurementId, // Optional, so no strict check unless required
+};
+
+const firebaseConfig = checkedConfig;
+
 // Initialize Firebase
-let app;
+let app: FirebaseApp;
 if (!getApps().length) {
   try {
     app = initializeApp(firebaseConfig);
-  } catch (e) {
-    console.error("Firebase initialization error:", e);
-    // Prevent further errors if initialization fails catastrophically
-    // by not trying to use a potentially undefined 'app' instance.
-    // You might want to handle this more gracefully, e.g., by showing an error UI.
-    throw new Error("Could not initialize Firebase. Please check your configuration and console for errors.");
+  } catch (e: any) {
+    console.error("Firebase initialization error (initializeApp call):", e);
+    throw new Error(`Could not initialize Firebase app. Error: ${e.message}. Please check your Firebase configuration values in .env and ensure they are correct for your project.`);
   }
 } else {
   app = getApp();
 }
 
-// Declare auth and db, but only initialize if app was successfully initialized.
-let auth;
-let db;
+// Declare auth and db, and initialize them
+let auth: Auth;
+let db: Firestore;
 
-if (app) {
-  try {
-    auth = getAuth(app);
-    db = getFirestore(app);
-  } catch (e) {
-    console.error("Error getting Firebase services (Auth/Firestore):", e);
-    // Handle cases where app is defined but getAuth/getFirestore fails (e.g. due to bad config propagation)
-    throw new Error("Could not get Firebase services. Please check your configuration and console for errors.");
-  }
-} else {
-    // This case should ideally be caught by the app initialization error handling.
-    console.error("Firebase app is not initialized. Auth and DB services cannot be loaded.");
+try {
+  auth = getAuth(app);
+  db = getFirestore(app);
+} catch (e: any) {
+  console.error("Error getting Firebase services (Auth/Firestore):", e);
+  // This error often follows an initialization error if the config was subtly wrong
+  // (e.g., valid format but wrong key for the project).
+  throw new Error(`Could not get Firebase services (Auth/Firestore). Error: ${e.message}. This might be due to an incorrect API key or project configuration that was accepted by initializeApp but rejected by Auth/Firestore services.`);
 }
 
 // const storage = getStorage(app); // Uncomment if you need storage
 
-export { app, auth, db }; // Export 'app' as well, it can be useful
+export { app, auth, db };
