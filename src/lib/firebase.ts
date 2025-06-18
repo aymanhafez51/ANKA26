@@ -37,6 +37,15 @@ const checkedConfig = {
   // measurementId: configValues.measurementId, // Optional, so no strict check unless required
 };
 
+console.log("Firebase config being used for initialization:", {
+    apiKey: checkedConfig.apiKey ? '***' : 'MISSING', // Hide API key
+    authDomain: checkedConfig.authDomain,
+    projectId: checkedConfig.projectId,
+    storageBucket: checkedConfig.storageBucket, // Log the actual storage bucket value
+    messagingSenderId: checkedConfig.messagingSenderId,
+    appId: checkedConfig.appId
+});
+
 const firebaseConfig = checkedConfig;
 
 // Initialize Firebase
@@ -44,12 +53,14 @@ let app: FirebaseApp;
 if (!getApps().length) {
   try {
     app = initializeApp(firebaseConfig);
+    console.log("Firebase App initialized successfully.");
   } catch (e: any) {
     console.error("Firebase initialization error (initializeApp call):", e);
     throw new Error(`Could not initialize Firebase app. Error: ${e.message}. Please check your Firebase configuration values in .env and ensure they are correct for your project.`);
   }
 } else {
   app = getApp();
+  console.log("Using existing Firebase App instance.");
 }
 
 // Declare auth, db, and storage, and initialize them
@@ -60,7 +71,8 @@ let storage: FirebaseStorage;
 try {
   auth = getAuth(app);
   db = getFirestore(app);
-  storage = getStorage(app);
+  storage = getStorage(app); // Initialize Firebase Storage
+  console.log("Firebase Auth, Firestore, and Storage services obtained successfully.");
 } catch (e: any) {
   console.error("Error getting Firebase services (Auth/Firestore/Storage):", e);
   // This error often follows an initialization error if the config was subtly wrong

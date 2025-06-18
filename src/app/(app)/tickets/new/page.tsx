@@ -16,9 +16,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Loader2, Save, Wand2 } from 'lucide-react';
 import { TICKET_CATEGORIES, TICKET_TYPES, TICKET_REASONS, TICKET_SOURCES, TICKET_SERVICE_PRODUCTS } from '@/config/site';
 import { useToast } from '@/hooks/use-toast';
-import { db, storage } from '@/lib/firebase';
+import { db, storage } from '@/lib/firebase'; // Ensure storage is imported
 import { collection, serverTimestamp, doc, setDoc } from 'firebase/firestore';
-import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage'; // Firebase storage functions
 import type { Ticket, TicketAttachment } from '@/types';
 
 const MAX_FILES = 5;
@@ -29,7 +29,7 @@ const fileSchema = z.custom<File>((val) => val instanceof File, 'Please upload a
   .refine(
     (file) => file.size <= MAX_FILE_SIZE_BYTES,
     (file) => ({ 
-      message: `File size should be less than ${MAX_FILE_SIZE_MB}MB. Current: ${(file.size / (1024*1024)).toFixed(2)}MB`
+      message: `File "${file.name}" is too large. Size should be less than ${MAX_FILE_SIZE_MB}MB. Current: ${(file.size / (1024*1024)).toFixed(2)}MB`
     })
   );
 
@@ -116,14 +116,16 @@ export default function CreateTicketPage() {
       let allValidNewFiles: File[] = [];
 
       for (const file of newFilesInput) {
-        if (file.size > MAX_FILE_SIZE_BYTES) {
-          toast({
-            title: "File Too Large",
-            description: `File "${file.name}" (${(file.size / (1024*1024)).toFixed(2)}MB) exceeds the ${MAX_FILE_SIZE_MB}MB limit. It has not been added.`,
-            variant: "destructive",
-          });
+        const validationResult = fileSchema.safeParse(file);
+        if (!validationResult.success) {
+            const errorMessage = validationResult.error.errors[0]?.message || `File "${file.name}" is invalid.`;
+            toast({
+                title: "Invalid File",
+                description: errorMessage,
+                variant: "destructive",
+            });
         } else {
-          allValidNewFiles.push(file);
+            allValidNewFiles.push(file);
         }
       }
       
@@ -161,16 +163,16 @@ export default function CreateTicketPage() {
 
     const ticketDocRef = doc(collection(db, 'tickets')); 
     const ticketId = ticketDocRef.id;
-    console.log('Generated Ticket ID:', ticketId);
+    console.log('Generated Ticket ID for Firestore and Storage paths:', ticketId);
 
     try {
       const uploadedAttachments: TicketAttachment[] = [];
-      const filesToUpload = data.attachments || [];
-      console.log('Files to upload:', filesToUpload.length);
+      const filesToUpload = data.attachments || []; // Use form.getValues('attachments') or data.attachments
+      console.log(`Found ${filesToUpload.length} files to upload based on form data.`);
 
       for (const file of filesToUpload) {
           const filePath = `ticket-attachments/${ticketId}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
-          const fileStorageRef = storageRef(storage, filePath);
+          const fileStorageRef = storageRef(storage, filePath); // Use imported storage instance
           console.log(`Preparing to upload ${file.name} to ${filePath}`);
 
           toast({ title: 'Uploading File...', description: `Starting upload for ${file.name}` });
@@ -192,7 +194,7 @@ export default function CreateTicketPage() {
                           title: 'Upload Failed',
                           description: `Could not upload ${file.name}. Error: ${error.code || 'Unknown Firebase Storage Error'} - ${error.message}. Check console & Firebase Storage Rules.`,
                           variant: 'destructive',
-                          duration: 10000, // Longer duration for error messages
+                          duration: 10000,
                       });
                       reject(error); 
                   },
@@ -218,7 +220,7 @@ export default function CreateTicketPage() {
           });
 
           uploadedAttachments.push({
-              id: `${Date.now()}-${file.name.replace(/\s+/g, '_')}`,
+              id: `${Date.now()}-${file.name.replace(/\s+/g, '_')}`, // Simple ID for attachment object
               name: file.name,
               type: file.type,
               size: file.size,
@@ -240,7 +242,7 @@ export default function CreateTicketPage() {
         source: data.source,
         serviceProduct: data.serviceProduct,
         address: data.address || '',
-        attachments: uploadedAttachments,
+        attachments: uploadedAttachments, // Include successfully uploaded attachments
         createdByUserId: user.id,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -251,7 +253,7 @@ export default function CreateTicketPage() {
       };
       
       console.log("Attempting to save ticketData to Firestore:", JSON.stringify(ticketData, null, 2));
-      await setDoc(ticketDocRef, ticketData);
+      await setDoc(ticketDocRef, ticketData); // Use setDoc with the pre-generated ticketDocRef
 
       toast({
         title: 'Ticket Created Successfully!',
@@ -451,6 +453,8 @@ export default function CreateTicketPage() {
                   <p className="text-destructive text-sm mt-1">{form.formState.errors.attachments.message}</p>
                 )}
                 {Array.isArray(form.formState.errors.attachments) && form.formState.errors.attachments.map((error, index) => {
+                    // Individual file errors are now handled by `fileSchema`'s refine message.
+                    // This block can catch array-level errors like exceeding max files.
                     if (error && error.message) {
                         return <p key={`file-err-${index}`} className="text-destructive text-sm mt-1">{error.message}</p>;
                     }
