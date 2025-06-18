@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { triageTicket, type TriageTicketOutput } from '@/ai/flows/ticket-triage';
 import { useAuth } from '@/contexts/AuthContext';
 import { Loader2, Save, Wand2 } from 'lucide-react';
@@ -26,7 +26,12 @@ const MAX_FILE_SIZE_MB = 5;
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 
 const fileSchema = z.custom<File>((val) => val instanceof File, 'Please upload a file')
-  .refine((file) => file.size <= MAX_FILE_SIZE_BYTES, `File size should be less than ${MAX_FILE_SIZE_MB}MB. Current: ${(file.size / (1024*1024)).toFixed(2)}MB`);
+  .refine(
+    (file) => file.size <= MAX_FILE_SIZE_BYTES,
+    (file) => ({ // Changed to a function to correctly access file.size
+      message: `File size should be less than ${MAX_FILE_SIZE_MB}MB. Current: ${(file.size / (1024*1024)).toFixed(2)}MB`
+    })
+  );
 
 const ticketFormSchema = z.object({
   customerName: z.string().min(1, 'Customer name is required'),
@@ -107,11 +112,9 @@ export default function CreateTicketPage() {
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
       const newFiles = Array.from(event.target.files);
-      const currentFiles = form.getValues('attachments') || []; // Get current files from form state
-      let allFiles = [...currentFiles, ...newFiles];
-      let validationError = false;
+      const currentFiles = form.getValues('attachments') || [];
+      let allValidNewFiles: File[] = [];
 
-      // Validate new files individually for size
       for (const file of newFiles) {
         if (file.size > MAX_FILE_SIZE_BYTES) {
           toast({
@@ -119,35 +122,34 @@ export default function CreateTicketPage() {
             description: `File "${file.name}" (${(file.size / (1024*1024)).toFixed(2)}MB) exceeds the ${MAX_FILE_SIZE_MB}MB limit. It has not been added.`,
             variant: "destructive",
           });
-          validationError = true;
+        } else {
+          allValidNewFiles.push(file);
         }
       }
-      // Filter out oversized files from the list to be added
-      allFiles = allFiles.filter(file => file.size <= MAX_FILE_SIZE_BYTES);
+      
+      const combinedFiles = [...currentFiles, ...allValidNewFiles];
 
-
-      if (allFiles.length > MAX_FILES) {
+      if (combinedFiles.length > MAX_FILES) {
         toast({
             title: "Attachment Limit Exceeded",
             description: `You can upload a maximum of ${MAX_FILES} files. Only the first ${MAX_FILES} files were kept.`,
             variant: "destructive"
         });
-        const limitedFiles = allFiles.slice(0, MAX_FILES);
-        setAttachedFilesClient(limitedFiles); // Update UI state
-        form.setValue("attachments", limitedFiles, { shouldValidate: true }); // Update form state
+        const limitedFiles = combinedFiles.slice(0, MAX_FILES);
+        setAttachedFilesClient(limitedFiles); 
+        form.setValue("attachments", limitedFiles, { shouldValidate: true }); 
       } else {
-        setAttachedFilesClient(allFiles); // Update UI state
-        form.setValue("attachments", allFiles, { shouldValidate: true }); // Update form state
+        setAttachedFilesClient(combinedFiles); 
+        form.setValue("attachments", combinedFiles, { shouldValidate: true }); 
       }
-       // Clear the file input so the same file can be re-added if removed
       event.target.value = '';
     }
   };
 
   const removeFile = (fileNameToRemove: string) => {
     const updatedFiles = (form.getValues('attachments') || []).filter(file => file.name !== fileNameToRemove);
-    setAttachedFilesClient(updatedFiles); // Update UI state
-    form.setValue("attachments", updatedFiles, { shouldValidate: true }); // Update form state
+    setAttachedFilesClient(updatedFiles);
+    form.setValue("attachments", updatedFiles, { shouldValidate: true });
   };
 
   const onSubmit = async (data: TicketFormValues) => {
@@ -158,7 +160,7 @@ export default function CreateTicketPage() {
     setIsSubmitting(true);
 
     try {
-      const ticketDocRef = doc(collection(db, 'tickets'));
+      const ticketDocRef = doc(collection(db, 'tickets')); // Generate a new doc ref (and ID)
       const ticketId = ticketDocRef.id;
 
       const uploadedAttachments: TicketAttachment[] = [];
@@ -205,7 +207,7 @@ export default function CreateTicketPage() {
         history: [],
       };
       
-      await setDoc(ticketDocRef, ticketData);
+      await setDoc(ticketDocRef, ticketData); // Use setDoc with the pre-generated ref
 
       toast({
         title: 'Ticket Created Successfully',
@@ -391,13 +393,20 @@ export default function CreateTicketPage() {
                 <Label htmlFor="attachments-input">Upload Files (Max {MAX_FILES} files, up to {MAX_FILE_SIZE_MB}MB each)</Label>
                 <Input id="attachments-input" type="file" onChange={handleFileChange} multiple className="cursor-pointer" accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt" disabled={isSubmitting} />
                  <p className="text-xs text-muted-foreground mt-1">Accepted types: images, PDF, DOC, DOCX, XLS, XLSX, TXT.</p>
-                 {form.formState.errors.attachments && typeof form.formState.errors.attachments.message === 'string' && <p className="text-destructive text-sm mt-1">{form.formState.errors.attachments.message}</p>}
-                 {Array.isArray(form.formState.errors.attachments) && form.formState.errors.attachments.map((error, index) => {
-                    if (error && error.message) { // Check if error and error.message are defined
-                        return <p key={index} className="text-destructive text-sm mt-1">{error.message}</p>;
-                    }
-                    return null; // Or some fallback UI if error or error.message is undefined
-                 })}
+                 {form.formState.errors.attachments && typeof form.formState.errors.attachments.message === 'string' && (
+                    <p className="text-destructive text-sm mt-1">{form.formState.errors.attachments.message}</p>
+                  )}
+                  {Array.isArray(form.formState.errors.attachments) && form.formState.errors.attachments.map((error, index) => {
+                      // Check if error is for a specific file and has a message
+                      if (error && error.message) {
+                          return <p key={`file-err-${index}`} className="text-destructive text-sm mt-1">{error.message}</p>;
+                      }
+                      // Check if error is a general array-level error message (e.g., from .max())
+                      if (error && typeof error.message === 'string' && !error.type) {
+                         return <p key={`arr-err-${index}`} className="text-destructive text-sm mt-1">{error.message}</p>;
+                      }
+                      return null;
+                  })}
 
 
                  {attachedFilesClient.length > 0 && (
