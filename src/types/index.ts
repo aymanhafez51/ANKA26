@@ -91,8 +91,10 @@ export interface Notification {
 export interface Workgroup {
   id: string;
   name: string;
-  description?: string;
+  description?: string | null;
   memberIds: string[]; // IDs of users in this workgroup
+  createdAt?: any;
+  updatedAt?: any;
 }
 
 export interface CTIMapping {
@@ -115,4 +117,18 @@ export interface NavItem {
   children?: NavItem[];
   disabled?: boolean;
   external?: boolean;
+}
+
+export interface TicketSourceItem {
+    id: string;
+    name: string;
+    createdAt?: any;
+    updatedAt?: any;
+}
+
+export interface TicketServiceProductItem {
+    id: string;
+    name: string;
+    createdAt?: any;
+    updatedAt?: any;
 }
