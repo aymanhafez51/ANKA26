@@ -4,6 +4,9 @@ import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 // import { getStorage } from 'firebase/storage'; // If you need storage
 
+// This structure reads environment variables and validates them.
+// The error "Current value: 'undefined'" means the process.env.NEXT_PUBLIC_FIREBASE_API_KEY is not set.
+
 const configValues = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
@@ -14,12 +17,12 @@ const configValues = {
   // measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID, // Optional
 };
 
-const checkConfigValue = (value: string | undefined, name: string, envVarName: string) => {
+const checkConfigValue = (value: string | undefined, name: string, envVarName: string): string => {
   if (!value || value.trim() === "" || value.includes("YOUR_") || value === `YOUR_${name.toUpperCase()}`) {
     const errorMessage = `Firebase ${name} is missing, empty, or appears to be a placeholder in your .env file. ` +
       `Please ensure ${envVarName} is correctly set. Current value: '${value}'`;
-    console.error(errorMessage);
-    throw new Error(errorMessage);
+    console.error(errorMessage); // Log to console for visibility
+    throw new Error(errorMessage); // Throw error to stop execution
   }
   return value;
 };
