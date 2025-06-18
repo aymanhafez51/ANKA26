@@ -16,4 +16,8 @@ const firebaseConfig = {
 
 // Initialize Firebase
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-const auth = get
+const auth = getAuth(app);
+const db = getFirestore(app);
+// const storage = getStorage(app); // Uncomment if you need storage
+
+export { app, auth, db }; // Export 'app' as well, it can be useful
