@@ -121,8 +121,8 @@ export default function CreateTicketPage() {
   if (!user) return <p>Loading user information...</p>;
 
   return (
-    <div className="container mx-auto py-8">
-      <Card className="max-w-4xl mx-auto shadow-xl">
+    <div className="py-8">
+      <Card className="max-w-6xl mx-auto shadow-xl">
         <CardHeader>
           <CardTitle className="text-3xl font-bold font-headline">Create New Ticket</CardTitle>
           <CardDescription>Fill in the details below to register a new support ticket.</CardDescription>
@@ -309,3 +309,4 @@ export default function CreateTicketPage() {
       </Card>
     </div>
   );
+}
