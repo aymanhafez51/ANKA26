@@ -10,7 +10,7 @@ export const SUPERVISOR_ROLES: Role[] = ['Supervisor', 'Admin', 'Owner'];
 
 export const NAV_LINKS: NavItem[] = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard, roles: ALL_ROLES },
-  { label: 'Create Ticket', href: '/tickets/new', icon: TicketPlus, roles: ['Agent', 'Supervisor', 'Admin'] },
+  { label: 'Create Ticket', href: '/tickets/new', icon: TicketPlus, roles: ['Agent', 'Supervisor', 'Admin', 'Owner'] }, // Added 'Owner'
   {
     label: 'Tickets',
     href: '/tickets',
@@ -18,7 +18,7 @@ export const NAV_LINKS: NavItem[] = [
     roles: ALL_ROLES,
     children: [
       { label: 'My Created Tickets', href: '/tickets/my-created', icon: ListChecks, roles: ALL_ROLES },
-      { label: 'Unassigned Pool', href: '/tickets/unassigned', icon: Search, roles: ['Agent', 'Supervisor', 'Admin'] },
+      { label: 'Unassigned Pool', href: '/tickets/unassigned', icon: Search, roles: ['Agent', 'Supervisor', 'Admin', 'Owner'] }, // Added 'Owner'
       { label: 'All Tickets', href: '/tickets/all', icon: ListChecks, roles: SUPERVISOR_ROLES },
     ],
   },
@@ -27,7 +27,7 @@ export const NAV_LINKS: NavItem[] = [
     label: 'Admin',
     href: '/admin',
     icon: Settings,
-    roles: ADMIN_ROLES,
+    roles: ADMIN_ROLES, // Includes 'Owner'
     children: [
       { label: 'User Management', href: '/admin/users', icon: Users, roles: ADMIN_ROLES },
       { label: 'Workgroups', href: '/admin/workgroups', icon: Group, roles: ADMIN_ROLES },
