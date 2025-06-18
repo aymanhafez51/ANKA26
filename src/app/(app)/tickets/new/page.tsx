@@ -161,76 +161,83 @@ export default function CreateTicketPage() {
     }
     setIsSubmitting(true);
 
-    // Generate a new Firestore document reference and get its ID *before* uploads
     const ticketDocRef = doc(collection(db, 'tickets')); 
-    const ticketId = ticketDocRef.id; // Use this ID for the ticket document
-    console.log('Generated Ticket ID for Firestore doc and potentially for Storage paths (though path simplified):', ticketId);
+    const ticketId = ticketDocRef.id;
+    console.log('Generated Ticket ID:', ticketId);
 
     try {
       const uploadedAttachments: TicketAttachment[] = [];
       const filesToUpload = data.attachments || []; 
-      console.log(`Found ${filesToUpload.length} files to upload based on form data.`);
+      console.log(`Found ${filesToUpload.length} files to attempt upload.`);
 
-      for (const file of filesToUpload) {
-          // Simplified storage path: directly under 'ticket-attachments' with a timestamp and sanitized filename
-          const filePath = `ticket-attachments/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
-          const fileStorageRef = storageRef(storage, filePath); 
-          console.log(`Preparing to upload ${file.name} to ${filePath}`);
+      const uploadPromises = filesToUpload.map(file => {
+        // Simplified storage path: directly under 'ticket-attachments' with a timestamp and sanitized filename
+        const filePath = `ticket-attachments/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
+        const fileStorageRef = storageRef(storage, filePath); 
+        console.log(`Preparing to upload ${file.name} to ${filePath}`);
 
-          toast({ title: 'Uploading File...', description: `Starting upload for ${file.name}` });
-          
-          const downloadURL = await new Promise<string>((resolve, reject) => {
-              console.log('File upload promise created for:', file.name);
-              const uploadTask = uploadBytesResumable(fileStorageRef, file);
-              console.log('Upload task initiated for:', file.name);
+        toast({ title: 'Starting upload...', description: `Starting upload for ${file.name}`, duration: 3000 });
+        
+        return new Promise<TicketAttachment>((resolve, reject) => {
+            console.log('File upload promise created for:', file.name);
+            const uploadTask = uploadBytesResumable(fileStorageRef, file);
+            console.log('Upload task initiated for:', file.name);
 
-              uploadTask.on(
-                  'state_changed',
-                  (snapshot) => {
-                      const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-                      console.log(`Upload for ${file.name} is ${progress.toFixed(2)}% done. State: ${snapshot.state}`);
-                  },
-                  (error) => { 
-                      console.error(`UPLOAD TASK ERROR for ${file.name}: Code: ${error.code}, Message: ${error.message}`, error);
-                      toast({
-                          title: 'Upload Failed',
-                          description: `Could not upload ${file.name}. Error: ${error.code || 'Unknown Firebase Storage Error'} - ${error.message}. Check console & Firebase Storage Rules.`,
-                          variant: 'destructive',
-                          duration: 10000,
-                      });
-                      reject(error); 
-                  },
-                  async () => { 
-                      console.log(`Upload complete for ${file.name}. Getting download URL...`);
-                      try {
-                          const url = await getDownloadURL(uploadTask.snapshot.ref);
-                          console.log(`Download URL for ${file.name}: ${url}`);
-                          toast({ title: 'File Uploaded!', description: `${file.name} uploaded successfully.` });
-                          resolve(url); 
-                      } catch (getUrlError: any) {
-                          console.error(`GET DOWNLOAD URL ERROR for ${file.name}: Code: ${getUrlError.code}, Message: ${getUrlError.message}`, getUrlError);
-                          toast({
-                              title: 'Error Getting Download URL',
-                              description: `Could not get download URL for ${file.name}. Error: ${getUrlError.code || 'Unknown Error'} - ${getUrlError.message}`,
-                              variant: 'destructive',
-                              duration: 10000,
-                          });
-                          reject(getUrlError);
-                      }
-                  }
-              );
-          });
+            uploadTask.on(
+                'state_changed',
+                (snapshot) => {
+                    const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+                    console.log(`Upload for ${file.name} is ${progress.toFixed(2)}% done. State: ${snapshot.state}`);
+                    // You could update a progress UI here if needed
+                },
+                (error) => { 
+                    console.error(`UPLOAD TASK ERROR for ${file.name}: Code: ${error.code || 'N/A'}, Message: ${error.message}`, error);
+                    toast({
+                        title: 'Upload Failed',
+                        description: `Could not upload ${file.name}. Error: ${error.code || 'UnknownFirebaseStorageError'} - ${error.message}. Check console, network tab & Firebase Storage Rules.`,
+                        variant: 'destructive',
+                        duration: 10000,
+                    });
+                    reject(error); 
+                },
+                async () => { 
+                    console.log(`Upload complete for ${file.name}. Getting download URL...`);
+                    try {
+                        const url = await getDownloadURL(uploadTask.snapshot.ref);
+                        console.log(`Download URL for ${file.name}: ${url}`);
+                        toast({ title: 'File Uploaded!', description: `${file.name} uploaded successfully.`, duration: 3000 });
+                        resolve({
+                            id: `${Date.now()}-${file.name.replace(/\s+/g, '_')}`,
+                            name: file.name,
+                            type: file.type,
+                            size: file.size,
+                            downloadURL: url,
+                            storagePath: filePath,
+                            uploadedAt: new Date().toISOString(),
+                        }); 
+                    } catch (getUrlError: any) {
+                        console.error(`GET DOWNLOAD URL ERROR for ${file.name}: Code: ${getUrlError.code || 'N/A'}, Message: ${getUrlError.message}`, getUrlError);
+                        toast({
+                            title: 'Error Getting Download URL',
+                            description: `Could not get download URL for ${file.name}. Error: ${getUrlError.code || 'UnknownError'} - ${getUrlError.message}`,
+                            variant: 'destructive',
+                            duration: 10000,
+                        });
+                        reject(getUrlError);
+                    }
+                }
+            );
+        });
+      });
 
-          uploadedAttachments.push({
-              id: `${Date.now()}-${file.name.replace(/\s+/g, '_')}`, // Unique ID for the attachment record
-              name: file.name,
-              type: file.type,
-              size: file.size,
-              downloadURL: downloadURL,
-              storagePath: filePath,
-              uploadedAt: new Date().toISOString(),
-          });
+      // Wait for all file uploads to complete
+      if (uploadPromises.length > 0) {
+        console.log('Waiting for all attachment uploads to complete...');
+        const settledAttachments = await Promise.all(uploadPromises);
+        uploadedAttachments.push(...settledAttachments);
+        console.log('All attachments processed. Total uploaded:', uploadedAttachments.length);
       }
+
 
       const ticketData: Omit<Ticket, 'id'> = {
         customerName: data.customerName,
@@ -255,7 +262,7 @@ export default function CreateTicketPage() {
       };
       
       console.log("Attempting to save ticketData to Firestore:", JSON.stringify(ticketData, null, 2));
-      await setDoc(ticketDocRef, ticketData); // Use setDoc with the pre-generated ticketDocRef
+      await setDoc(ticketDocRef, ticketData);
 
       toast({
         title: 'Ticket Created Successfully!',
@@ -497,4 +504,6 @@ export default function CreateTicketPage() {
     </div>
   );
 }
+    
+
     
