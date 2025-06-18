@@ -23,19 +23,11 @@ interface MockTicket {
   created: string;
 }
 
-const mockTicketsData: MockTicket[] = [
-  { id: 'TKT-001', customer: 'Alice Wonderland', phone: '123-456-7890', category: 'Delivery & Assembly', reason: 'Missing Items', status: 'Assigned', assignedTo: 'Agent 1', created: '10 Jun, 10:30' },
-  { id: 'TKT-002', customer: 'Bruce Wayne', phone: '123-555-0001', category: 'Sales', reason: 'Product Information', status: 'Assigned', assignedTo: 'Agent 1', created: '11 Jun, 11:00' },
-  { id: 'TKT-003', customer: 'Clark Kent', phone: '123-555-0002', category: 'Finance', reason: 'Billing Error', status: 'Assigned', assignedTo: 'Agent 1', created: '12 Jun, 12:15' },
-  { id: 'TKT-004', customer: 'Diana Prince', phone: '111-222-3333', category: 'Customer CX', reason: 'Feedback', status: 'Assigned', assignedTo: 'Agent 2', created: '13 Jun, 11:00' },
-  { id: 'TKT-006', customer: 'Mary Jane Watson', phone: '212-555-8888', category: 'Sales', reason: 'Order Status', status: 'Assigned', assignedTo: 'Agent 2', created: '15 Jun, 10:00' },
-  { id: 'TKT-007', customer: 'Tony Stark', phone: '310-555-0100', category: 'Finance', reason: 'Refund Query', status: 'Assigned', assignedTo: 'Agent 3', created: '16 Jul, 12:00' },
-  { id: 'TKT-008', customer: 'Steve Rogers', phone: '718-555-0101', category: 'Customer CX', reason: 'Misleading Information', status: 'Assigned', assignedTo: 'Agent 3', created: '17 Jul, 15:00' },
-];
+const mockTicketsData: MockTicket[] = []; // Removed mock data
 
 // Mock counts for the cards
-const mockTotalOpenTickets = 7; // Example value
-const mockTotalUnassignedTickets = 0; // Example value
+const mockTotalOpenTickets = 0; // Updated to 0
+const mockTotalUnassignedTickets = 0; // Updated to 0
 
 export default function OverviewPage() {
   const { user } = useAuth(); // Example of using auth context if needed
