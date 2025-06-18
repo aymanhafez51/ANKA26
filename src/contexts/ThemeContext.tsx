@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -20,4 +21,6 @@ export function useThemeContext() {
     // For actual theme usage, prefer useTheme from 'next-themes'.
     return {
         // theme: (context as any).theme, // Example, not directly available
-        // setTheme: (context as any).set
+        // setTheme: (context as any).setTheme // Assuming setTheme was intended
+    };
+}
