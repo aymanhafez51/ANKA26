@@ -30,11 +30,13 @@ export type CustomerSatisfactionStatus =
   | null;
 
 export interface TicketAttachment {
-  id: string;
-  filename: string;
-  url?: string; // URL to actual file, optional for metadata-only phase
+  id: string; // Or use filename as id if unique within ticket context
+  name: string;
+  type: string;
+  size: number;
+  downloadURL: string;
+  storagePath: string; // Full path in Firebase Storage
   uploadedAt: string; // ISO date string
-  size?: number; // in bytes
 }
 
 export interface TicketComment {
@@ -47,7 +49,7 @@ export interface TicketComment {
 }
 
 export interface Ticket {
-  id: string;
+  id: string; // Firestore document ID
   customerName: string;
   customerPhone: string;
   description: string;
@@ -64,13 +66,13 @@ export interface Ticket {
   assignedToUserId?: string; // ID of assigned agent
   assignedToWorkgroupId?: string; // ID of assigned workgroup
   createdByUserId: string;
-  createdAt: string; // ISO date string
-  updatedAt: string; // ISO date string
+  createdAt: any; // Firestore ServerTimestamp
+  updatedAt: any; // Firestore ServerTimestamp
   resolvedAt?: string; // ISO date string
   closedAt?: string; // ISO date string
   slaDueDate?: string; // ISO date string
   slaStatus: 'On Track' | 'At Risk' | 'Breached' | 'Met' | null;
-  attachments: TicketAttachment[];
+  attachments: TicketAttachment[]; // Array of attachment metadata
   history: TicketComment[]; // Simplified activity log as comments
   customerSatisfaction?: CustomerSatisfactionStatus;
   closerFeedback?: string;

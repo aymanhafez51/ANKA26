@@ -2,7 +2,7 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
-// import { getStorage } from 'firebase/storage'; // If you need storage
+import { getStorage, type FirebaseStorage } from 'firebase/storage'; // If you need storage
 
 // This structure reads environment variables and validates them.
 // The error "Current value: 'undefined'" means the process.env.NEXT_PUBLIC_FIREBASE_API_KEY is not set.
@@ -52,20 +52,20 @@ if (!getApps().length) {
   app = getApp();
 }
 
-// Declare auth and db, and initialize them
+// Declare auth, db, and storage, and initialize them
 let auth: Auth;
 let db: Firestore;
+let storage: FirebaseStorage;
 
 try {
   auth = getAuth(app);
   db = getFirestore(app);
+  storage = getStorage(app);
 } catch (e: any) {
-  console.error("Error getting Firebase services (Auth/Firestore):", e);
+  console.error("Error getting Firebase services (Auth/Firestore/Storage):", e);
   // This error often follows an initialization error if the config was subtly wrong
   // (e.g., valid format but wrong key for the project).
-  throw new Error(`Could not get Firebase services (Auth/Firestore). Error: ${e.message}. This might be due to an incorrect API key or project configuration that was accepted by initializeApp but rejected by Auth/Firestore services.`);
+  throw new Error(`Could not get Firebase services (Auth/Firestore/Storage). Error: ${e.message}. This might be due to an incorrect API key or project configuration that was accepted by initializeApp but rejected by Auth/Firestore services.`);
 }
 
-// const storage = getStorage(app); // Uncomment if you need storage
-
-export { app, auth, db };
+export { app, auth, db, storage };

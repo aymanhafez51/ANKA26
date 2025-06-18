@@ -16,6 +16,17 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Loader2, Save, Send, Wand2 } from 'lucide-react';
 import { TICKET_CATEGORIES, TICKET_TYPES, TICKET_REASONS, TICKET_SOURCES, TICKET_SERVICE_PRODUCTS } from '@/config/site';
 import { useToast } from '@/hooks/use-toast';
+import { db, storage } from '@/lib/firebase';
+import { collection, addDoc, serverTimestamp, doc } from 'firebase/firestore';
+import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import type { Ticket, TicketAttachment } from '@/types';
+
+const MAX_FILES = 5;
+const MAX_FILE_SIZE_MB = 5;
+const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+
+const fileSchema = z.custom<File>((val) => val instanceof File, 'Please upload a file')
+  .refine((file) => file.size <= MAX_FILE_SIZE_BYTES, `File size should be less than ${MAX_FILE_SIZE_MB}MB`);
 
 const ticketFormSchema = z.object({
   customerName: z.string().min(1, 'Customer name is required'),
@@ -29,7 +40,7 @@ const ticketFormSchema = z.object({
   source: z.string().min(1, 'Source is required'),
   serviceProduct: z.string().min(1, 'Service/Product is required'),
   address: z.string().optional(), 
-  attachments: z.array(z.object({ name: z.string(), type: z.string(), size: z.number() })).optional(),
+  attachments: z.array(fileSchema).max(MAX_FILES, `You can upload a maximum of ${MAX_FILES} files.`).optional(),
 });
 
 type TicketFormValues = z.infer<typeof ticketFormSchema>;
@@ -39,7 +50,7 @@ export default function CreateTicketPage() {
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
-  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
+  const [attachedFilesClient, setAttachedFilesClient] = useState<File[]>([]); // For UI display
 
   const form = useForm<TicketFormValues>({
     resolver: zodResolver(ticketFormSchema),
@@ -95,43 +106,98 @@ export default function CreateTicketPage() {
   
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
-      const filesArray = Array.from(event.target.files);
-      setAttachedFiles(prev => [...prev, ...filesArray].slice(0, 5)); 
+      const newFiles = Array.from(event.target.files);
+      const allFiles = [...attachedFilesClient, ...newFiles];
       
-      const fileMetadata = filesArray.map(file => ({
-        name: file.name,
-        type: file.type,
-        size: file.size,
-      })).slice(0,5);
-      const currentAttachments = form.getValues("attachments") || [];
-      form.setValue("attachments", [...currentAttachments, ...fileMetadata].slice(0,5));
-       if (filesArray.length + (form.getValues("attachments") || []).length > 5) {
+      if (allFiles.length > MAX_FILES) {
         toast({
             title: "Attachment Limit Exceeded",
-            description: "You can upload a maximum of 5 files.",
+            description: `You can upload a maximum of ${MAX_FILES} files.`,
             variant: "destructive"
-        })
+        });
+        // Keep only the first MAX_FILES files
+        const limitedFiles = allFiles.slice(0, MAX_FILES);
+        setAttachedFilesClient(limitedFiles);
+        form.setValue("attachments", limitedFiles, { shouldValidate: true });
+      } else {
+        setAttachedFilesClient(allFiles);
+        form.setValue("attachments", allFiles, { shouldValidate: true });
       }
     }
   };
 
   const removeFile = (fileName: string) => {
-    setAttachedFiles(prev => prev.filter(file => file.name !== fileName));
-    const currentAttachments = form.getValues("attachments") || [];
-    form.setValue("attachments", currentAttachments.filter(file => file.name !== fileName));
+    const updatedFiles = attachedFilesClient.filter(file => file.name !== fileName);
+    setAttachedFilesClient(updatedFiles);
+    form.setValue("attachments", updatedFiles, { shouldValidate: true });
   };
 
   const onSubmit = async (data: TicketFormValues) => {
+    if (!user) {
+      toast({ title: 'Authentication Error', description: 'User not found. Please log in.', variant: 'destructive' });
+      return;
+    }
     setIsSubmitting(true);
-    console.log('Ticket Data:', data);
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    toast({
-      title: 'Ticket Created (Mock)',
-      description: `Ticket for ${data.customerName} has been registered.`,
-    });
-    form.reset();
-    setAttachedFiles([]);
-    setIsSubmitting(false);
+
+    try {
+      const uploadedAttachments: TicketAttachment[] = [];
+      const filesToUpload = data.attachments || [];
+
+      // Generate a new ticket ID for storage paths
+      const ticketDocRef = doc(collection(db, 'tickets'));
+      const ticketId = ticketDocRef.id;
+
+      for (const file of filesToUpload) {
+        const filePath = `ticket-attachments/${ticketId}/${Date.now()}-${file.name}`;
+        const fileStorageRef = storageRef(storage, filePath);
+        
+        const uploadTask = uploadBytesResumable(fileStorageRef, file);
+
+        // Wait for upload to complete
+        await uploadTask; 
+        const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
+        
+        uploadedAttachments.push({
+          id: file.name, // Or generate a more unique ID if needed
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          downloadURL: downloadURL,
+          storagePath: filePath,
+          uploadedAt: new Date().toISOString(),
+        });
+      }
+      
+      const ticketData: Omit<Ticket, 'id'> = {
+        ...data,
+        attachments: uploadedAttachments,
+        createdByUserId: user.id,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        status: 'New',
+        priority: 'Medium', // Default priority
+        slaStatus: null,
+        history: [], // Initialize with empty history
+      };
+
+      await addDoc(collection(db, 'tickets'), ticketData);
+
+      toast({
+        title: 'Ticket Created Successfully',
+        description: `Ticket for ${data.customerName} has been registered.`,
+      });
+      form.reset();
+      setAttachedFilesClient([]); // Clear files from UI
+    } catch (error: any) {
+      console.error('Error creating ticket:', error);
+      toast({
+        title: 'Ticket Creation Failed',
+        description: error.message || 'An unexpected error occurred. Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
   
   if (!user) return <p>Loading user information...</p>;
@@ -144,8 +210,8 @@ export default function CreateTicketPage() {
       </div>
 
       <form onSubmit={form.handleSubmit(onSubmit)} id="ticketForm" className="space-y-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6"> {/* Adjusted to md:grid-cols-2 */}
-          <Card> {/* Each card will now take 1 column on md screens */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <Card>
             <CardHeader><CardTitle className="text-lg">Customer Information</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div>
@@ -161,9 +227,9 @@ export default function CreateTicketPage() {
             </CardContent>
           </Card>
 
-          <Card> {/* Each card will now take 1 column on md screens */}
+          <Card>
             <CardHeader><CardTitle className="text-lg">Order Details (Optional)</CardTitle></CardHeader>
-            <CardContent className="space-y-4"> {/* Changed to space-y-4 for vertical stacking */}
+            <CardContent className="space-y-4">
               <div>
                 <Label htmlFor="orderNumber">Order Number</Label>
                 <Input id="orderNumber" {...form.register('orderNumber')} />
@@ -283,12 +349,13 @@ export default function CreateTicketPage() {
           <CardHeader><CardTitle className="text-lg">Attachments (Optional)</CardTitle></CardHeader>
           <CardContent>
             <div>
-                <Label htmlFor="attachments">Upload Files (Max 5)</Label>
-                <Input id="attachments" type="file" onChange={handleFileChange} multiple className="cursor-pointer"/>
-                <p className="text-xs text-muted-foreground mt-1">Attach relevant files (e.g., images, documents).</p>
-                 {attachedFiles.length > 0 && (
+                <Label htmlFor="attachments-input">Upload Files (Max {MAX_FILES}, up to {MAX_FILE_SIZE_MB}MB each)</Label>
+                <Input id="attachments-input" type="file" onChange={handleFileChange} multiple className="cursor-pointer" accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt" />
+                 <p className="text-xs text-muted-foreground mt-1">Attach relevant files (e.g., images, documents).</p>
+                 {form.formState.errors.attachments && <p className="text-destructive text-sm mt-1">{form.formState.errors.attachments.message}</p>}
+                 {attachedFilesClient.length > 0 && (
                     <div className="mt-2 space-y-1 text-sm">
-                        {attachedFiles.map(file => (
+                        {attachedFilesClient.map(file => (
                         <div key={file.name} className="flex justify-between items-center p-1 bg-muted rounded">
                             <span>{file.name} ({(file.size / 1024).toFixed(1)} KB)</span>
                             <Button type="button" variant="ghost" size="sm" onClick={() => removeFile(file.name)} className="text-destructive hover:text-destructive">Remove</Button>
@@ -302,20 +369,15 @@ export default function CreateTicketPage() {
       </form>
 
       <CardFooter className="flex justify-end gap-4 p-6 border-t mt-6">
-          <Button type="button" variant="outline" onClick={() => { form.reset(); setAttachedFiles([]); }} disabled={isSubmitting}>
+          <Button type="button" variant="outline" onClick={() => { form.reset(); setAttachedFilesClient([]); }} disabled={isSubmitting}>
               Reset Form
           </Button>
-          <Button type="submit" form="ticketForm" disabled={isSubmitting} className="min-w-[180px]">
+          <Button type="submit" form="ticketForm" disabled={isSubmitting || isAiLoading} className="min-w-[180px]">
           {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
           Register Ticket
           </Button>
-          <Button type="submit" form="ticketForm" disabled={isSubmitting} variant="secondary" className="min-w-[220px]">
-          {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-          Register & Assign (Mock)
-          </Button>
+          {/* Removed the mock "Register & Assign" button as its functionality is not defined */}
       </CardFooter>
     </div>
   );
 }
-
-    
