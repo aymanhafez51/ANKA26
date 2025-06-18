@@ -18,10 +18,14 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useAuth } from '@/contexts/AuthContext'; // MOCK_USERS import removed as it's empty
+import { useAuth } from '@/contexts/AuthContext';
 import { APP_NAME } from '@/config/site';
 import { Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { auth, db } from '@/lib/firebase';
+import { signInWithEmailAndPassword } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import type { User } from '@/types';
 
 const loginFormSchema = z.object({
   email: z.string().email('Invalid email address').min(1, 'Email is required'),
@@ -32,33 +36,68 @@ type LoginFormValues = z.infer<typeof loginFormSchema>;
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useAuth(); // login function from context might not be usable without real users
+  const { login: contextLogin } = useAuth();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
     defaultValues: {
-      email: '', // Pre-fill removed
-      password: '', // Pre-fill removed
+      email: '',
+      password: '',
     },
   });
 
   const onSubmit = async (data: LoginFormValues) => {
     setIsLoading(true);
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    try {
+      const userCredential = await signInWithEmailAndPassword(auth, data.email, data.password);
+      const firebaseUser = userCredential.user;
 
-    // Since MOCK_USERS is now empty, the previous mock login logic is removed.
-    // In a real app, you'd verify credentials against a backend here.
-    // For now, we'll just show a message indicating no users are available.
-    toast({
-      title: 'Login Attempted',
-      description: 'No user data available for login. Please configure user authentication.',
-      variant: 'destructive',
-    });
-    setIsLoading(false);
-    // Do not call login() or router.push('/') as there's no valid user to log in.
+      if (firebaseUser) {
+        const userDocRef = doc(db, 'users', firebaseUser.uid);
+        const userDocSnap = await getDoc(userDocRef);
+
+        if (userDocSnap.exists()) {
+          const userDataFromFirestore = userDocSnap.data();
+          const appUser: User = {
+            id: firebaseUser.uid,
+            name: userDataFromFirestore.name,
+            email: firebaseUser.email!,
+            role: userDataFromFirestore.role,
+            status: userDataFromFirestore.status,
+            avatar: userDataFromFirestore.avatar,
+            createdAt: userDataFromFirestore.createdAt.toDate().toISOString(), // Convert Firestore Timestamp to ISO string
+          };
+          contextLogin(appUser);
+          toast({
+            title: 'Login Successful',
+            description: `Welcome back, ${appUser.name}!`,
+          });
+          router.push('/');
+        } else {
+          // This case should ideally not happen if sign-up guarantees a Firestore doc
+          throw new Error('User profile not found in database.');
+        }
+      } else {
+         throw new Error('Firebase user not found after sign-in.');
+      }
+    } catch (error: any) {
+      console.error('Login error:', error);
+      let errorMessage = 'Failed to log in. Please check your credentials.';
+      if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
+        errorMessage = 'Invalid email or password.';
+      } else if (error.message === 'User profile not found in database.') {
+        errorMessage = 'Your user profile is missing. Please contact support.';
+      }
+      toast({
+        title: 'Login Failed',
+        description: errorMessage,
+        variant: 'destructive',
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -83,6 +122,7 @@ export default function LoginPage() {
                 {...form.register('email')}
                 className="bg-input border-border focus:ring-primary"
                 placeholder="you@example.com"
+                disabled={isLoading}
               />
               {form.formState.errors.email && (
                 <p className="text-sm text-destructive">{form.formState.errors.email.message}</p>
@@ -96,6 +136,7 @@ export default function LoginPage() {
                 {...form.register('password')}
                 className="bg-input border-border focus:ring-primary"
                 placeholder="••••••••"
+                disabled={isLoading}
               />
               {form.formState.errors.password && (
                 <p className="text-sm text-destructive">{form.formState.errors.password.message}</p>
