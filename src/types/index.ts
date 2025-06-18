@@ -63,14 +63,14 @@ export interface Ticket {
   address?: string;
   status: TicketStatus;
   priority: TicketPriority;
-  assignedToUserId?: string; // ID of assigned agent
-  assignedToWorkgroupId?: string; // ID of assigned workgroup
+  assignedToUserId?: string | null; // ID of assigned agent
+  assignedToWorkgroupId?: string | null; // ID of assigned workgroup
   createdByUserId: string;
   createdAt: any; // Firestore ServerTimestamp
   updatedAt: any; // Firestore ServerTimestamp
-  resolvedAt?: string; // ISO date string
-  closedAt?: string; // ISO date string
-  slaDueDate?: string; // ISO date string
+  resolvedAt?: string | null; // ISO date string
+  closedAt?: string | null; // ISO date string
+  slaDueDate?: string | null; // ISO date string
   slaStatus: 'On Track' | 'At Risk' | 'Breached' | 'Met' | null;
   attachments: TicketAttachment[]; // Array of attachment metadata
   history: TicketComment[]; // Simplified activity log as comments
@@ -114,3 +114,4 @@ export interface NavItem {
   disabled?: boolean;
   external?: boolean; // Added for completeness if needed
 }
+
