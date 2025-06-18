@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -68,13 +69,6 @@ export function AppShell({ children, pageTitle }: AppShellProps) {
   }, []);
 
   useEffect(() => {
-    if (isClient && !isLoading && !isAuthenticated) {
-      // router.push('/login'); // TODO: Uncomment when login page exists
-      console.log("User not authenticated, redirect to login (mocked for now)");
-    }
-  }, [isAuthenticated, isLoading, router, isClient]);
-  
-  useEffect(() => {
     if (isClient) {
       const storedSidebarState = document.cookie
         .split('; ')
@@ -86,8 +80,14 @@ export function AppShell({ children, pageTitle }: AppShellProps) {
     }
   }, [isClient]);
 
+  useEffect(() => {
+    if (isClient && !isLoading && !isAuthenticated) {
+      router.push('/login');
+    }
+  }, [isAuthenticated, isLoading, router, isClient]);
+  
 
-  if (!isClient || isLoading || !isAuthenticated) { // Keep showing loader until client-side auth check is complete
+  if (!isClient || isLoading || !isAuthenticated) { 
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />

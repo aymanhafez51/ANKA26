@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { User, Role } from '@/types';
@@ -15,7 +16,8 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 // Mock user data for different roles
-const MOCK_USERS: Record<Role, User> = {
+// Export MOCK_USERS so it can be used on the login page
+export const MOCK_USERS: Record<Role, User> = {
   Agent: { id: 'agent-001', name: 'Alex Agent', email: 'agent@anka.com', role: 'Agent', status: 'Active', createdAt: new Date().toISOString(), avatar: 'https://placehold.co/100x100.png' },
   Supervisor: { id: 'supervisor-001', name: 'Sam Supervisor', email: 'supervisor@anka.com', role: 'Supervisor', status: 'Active', createdAt: new Date().toISOString(), avatar: 'https://placehold.co/100x100.png' },
   Admin: { id: 'admin-001', name: 'Adam Admin', email: 'admin@anka.com', role: 'Admin', status: 'Active', createdAt: new Date().toISOString(), avatar: 'https://placehold.co/100x100.png' },
@@ -28,10 +30,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   useEffect(() => {
     // Simulate loading user from storage or API
-    // For demo, default to Agent or load from localStorage if role was switched
+    // For demo, default to null until login, or load from localStorage if role was switched
     const storedRole = localStorage.getItem('anka-user-role') as Role | null;
-    const initialUser = storedRole && MOCK_USERS[storedRole] ? MOCK_USERS[storedRole] : MOCK_USERS.Agent;
-    setUser(initialUser);
+    if (storedRole && MOCK_USERS[storedRole]) {
+        setUser(MOCK_USERS[storedRole]);
+    }
+    // If no stored role, user remains null, requiring login.
     setIsLoading(false);
   }, []);
 
@@ -43,7 +47,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const logout = () => {
     setUser(null);
     localStorage.removeItem('anka-user-role');
-    // In a real app, redirect to login page
+    // In a real app, you might want to redirect to /login here as well,
+    // or ensure AppShell handles it.
   };
   
   const setUserRole = (role: Role) => {
@@ -78,3 +83,4 @@ export const useAuth = () => {
   }
   return context;
 };
+
