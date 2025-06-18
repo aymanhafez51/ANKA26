@@ -178,7 +178,13 @@ export default function OverviewPage() {
                 {tickets.map((ticket) => (
                   <TableRow key={ticket.id}>
                     <TableCell>
-                      <Badge variant="secondary" className="font-semibold truncate">{ticket.id.substring(0, 8)}...</Badge>
+                      <Button variant="link" asChild className="p-0 h-auto">
+                        <Link href={`/tickets/${ticket.id}`}>
+                          <Badge variant="default" className="font-semibold truncate hover:underline cursor-pointer">
+                            {ticket.id.substring(0, 8)}...
+                          </Badge>
+                        </Link>
+                      </Button>
                     </TableCell>
                     <TableCell className="font-medium">{ticket.customerName}</TableCell>
                     <TableCell className="hidden md:table-cell">{ticket.customerPhone}</TableCell>
@@ -213,4 +219,4 @@ export default function OverviewPage() {
     </div>
   );
 }
-
+    
