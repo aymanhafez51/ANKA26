@@ -3,7 +3,7 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { BarChart, LineChart, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter } from 'lucide-react';
+import { BarChart, LineChart, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import Image from 'next/image';
