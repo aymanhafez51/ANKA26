@@ -7,7 +7,7 @@ export interface User {
   email: string;
   role: Role;
   workgroup?: string; // ID of the workgroup
-  location?: string; // Added location field
+  location?: string;
   status: 'Active' | 'Inactive';
   createdAt: string; // ISO date string
   avatar?: string; // URL to avatar image
@@ -30,12 +30,12 @@ export type CustomerSatisfactionStatus =
   | null;
 
 export interface TicketAttachment {
-  id: string; // Or use filename as id if unique within ticket context
+  id: string;
   name: string;
   type: string;
   size: number;
   downloadURL: string;
-  storagePath: string; // Full path in Firebase Storage
+  storagePath: string;
   uploadedAt: string; // ISO date string
 }
 
@@ -58,22 +58,22 @@ export interface Ticket {
   reason: string;
   orderNumber?: string;
   articleNumber?: string;
-  source: string; // e.g., 'Email', 'Phone', 'Web Form'
+  source: string;
   serviceProduct: string;
   address?: string;
   status: TicketStatus;
   priority: TicketPriority;
-  assignedToUserId?: string | null; // ID of assigned agent
-  assignedToWorkgroupId?: string | null; // ID of assigned workgroup
+  assignedToUserId?: string | null;
+  assignedToWorkgroupId?: string | null;
   createdByUserId: string;
   createdAt: any; // Firestore ServerTimestamp
   updatedAt: any; // Firestore ServerTimestamp
-  resolvedAt?: string | null; // ISO date string
-  closedAt?: string | null; // ISO date string
-  slaDueDate?: string | null; // ISO date string
+  resolvedAt?: string | null;
+  closedAt?: string | null;
+  slaDueDate?: string | null;
   slaStatus: 'On Track' | 'At Risk' | 'Breached' | 'Met' | null;
-  attachments: TicketAttachment[]; // Array of attachment metadata
-  history: TicketComment[]; // Simplified activity log as comments
+  attachments: TicketAttachment[];
+  history: TicketComment[];
   customerSatisfaction?: CustomerSatisfactionStatus;
   closerFeedback?: string;
 }
@@ -84,7 +84,7 @@ export interface Notification {
   description: string;
   createdAt: string; // ISO date string
   isRead: boolean;
-  link?: string; // Link to relevant page, e.g., ticket detail
+  link?: string;
   type: 'ticket' | 'system' | 'user';
 }
 
@@ -96,22 +96,23 @@ export interface Workgroup {
 }
 
 export interface CTIMapping {
-  id: string;
+  id: string; // Firestore document ID
   reason: string;
   category: string;
   type: string;
-  defaultWorkgroupId?: string;
-  slaDurationHours?: number; // Overrides global/category SLA
-  breachEscalationEmail?: string;
+  defaultWorkgroupId?: string | null;
+  slaDurationHours?: number | null;
+  breachEscalationEmail?: string | null;
+  createdAt?: any; // Firestore ServerTimestamp
+  updatedAt?: any; // Firestore ServerTimestamp
 }
 
 export interface NavItem {
   label: string;
   href: string;
   icon: React.ElementType;
-  roles: Role[]; // Roles that can see this nav item
-  children?: NavItem[]; // For sub-menus
+  roles: Role[];
+  children?: NavItem[];
   disabled?: boolean;
-  external?: boolean; // Added for completeness if needed
+  external?: boolean;
 }
-
