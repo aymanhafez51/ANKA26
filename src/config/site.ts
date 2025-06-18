@@ -44,9 +44,13 @@ export const USER_NAV_LINKS: NavItem[] = [
    { label: 'Help', href: '/help', icon: LifeBuoy, roles: ALL_ROLES, disabled: true },
 ];
 
-export const TICKET_CATEGORIES = ['Technical Issue', 'Billing Inquiry', 'Product Question', 'Feature Request', 'General Feedback'];
+export const TICKET_CATEGORIES = ['Technical Issue', 'Billing Inquiry', 'Product Question', 'Feature Request', 'General Feedback', 'Delivery & Assembly'];
 export const TICKET_TYPES = ['Complaint', 'Request', 'Inquiry', 'Problem'];
-export const TICKET_REASONS = ['Login Issue', 'Payment Failed', 'Software Bug', 'How-to Question', 'Service Outage'];
+export const TICKET_REASONS = ['Login Issue', 'Payment Failed', 'Software Bug', 'How-to Question', 'Service Outage', 'Missing Items'];
 export const TICKET_SOURCES = ['Email', 'Phone', 'Chat', 'Web Portal', 'Social Media'];
 export const TICKET_SERVICE_PRODUCTS = ['Product A', 'Product B', 'Service X', 'Service Y', 'General Account'];
-export const TICKET_STATUSES: string[] = ['New', 'Open', 'Pending', 'On Hold', 'Resolved', 'Closed'];
+export const TICKET_STATUSES: string[] = ['New', 'Open', 'Pending', 'On Hold', 'Resolved', 'Closed', 'Assigned']; // Added 'Assigned' from image
+
+// Adding mock workgroups here if they are generally used, or they can be fetched from Firestore
+export const MOCK_WORKGROUPS = ['Delivery & Assembly', 'Technical Support', 'Billing Questions', 'General Inquiry', 'Product Experts', 'Support Team Alpha', 'Billing Crew', 'Tech Ops'];
+

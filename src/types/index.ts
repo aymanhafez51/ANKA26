@@ -1,4 +1,5 @@
 
+
 export type Role = 'Agent' | 'Supervisor' | 'Admin' | 'Owner';
 
 export interface User {
@@ -44,8 +45,9 @@ export interface TicketComment {
   userId: string; // ID of user who commented
   userName: string;
   comment: string;
-  createdAt: string; // ISO date string
+  createdAt: any; // Firestore ServerTimestamp on write, string (ISO) on read
   isInternal: boolean;
+  type?: 'comment' | 'status_change' | 'assignment_change' | 'attachment_added' | 'system_event'; // To differentiate history entry types
 }
 
 export interface Ticket {
@@ -66,11 +68,11 @@ export interface Ticket {
   assignedToUserId?: string | null;
   assignedToWorkgroupId?: string | null;
   createdByUserId: string;
-  createdAt: any; // Firestore ServerTimestamp
-  updatedAt: any; // Firestore ServerTimestamp
-  resolvedAt?: string | null;
-  closedAt?: string | null;
-  slaDueDate?: string | null;
+  createdAt: any; // Firestore ServerTimestamp on write, string (ISO) on read
+  updatedAt: any; // Firestore ServerTimestamp on write, string (ISO) on read
+  resolvedAt?: string | null; // ISO date string
+  closedAt?: string | null; // ISO date string
+  slaDueDate?: string | null; // ISO date string
   slaStatus: 'On Track' | 'At Risk' | 'Breached' | 'Met' | null;
   attachments: TicketAttachment[];
   history: TicketComment[];
@@ -132,3 +134,4 @@ export interface TicketServiceProductItem {
     createdAt?: any;
     updatedAt?: any;
 }
+
