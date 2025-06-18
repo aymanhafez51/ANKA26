@@ -7,6 +7,7 @@ export interface User {
   email: string;
   role: Role;
   workgroup?: string; // ID of the workgroup
+  location?: string; // Added location field
   status: 'Active' | 'Inactive';
   createdAt: string; // ISO date string
   avatar?: string; // URL to avatar image
@@ -109,3 +110,5 @@ export interface NavItem {
   roles: Role[]; // Roles that can see this nav item
   children?: NavItem[]; // For sub-menus
   disabled?: boolean;
+  external?: boolean; // Added for completeness if needed
+}

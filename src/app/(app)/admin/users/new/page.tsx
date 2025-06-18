@@ -1,40 +1,223 @@
 
 'use client';
 
-import React from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import React, { useState } from 'react';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, Loader2, UserPlus } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import { useToast } from '@/hooks/use-toast';
+import { auth, db } from '@/lib/firebase';
+import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { ALL_ROLES } from '@/config/site'; // Assuming ROLES are defined here
+import type { User, Role } from '@/types';
+
+// Placeholder data - in a real app, fetch this from Firestore or config
+const MOCK_WORKGROUPS = ['Support Team Alpha', 'Billing Crew', 'Tech Ops', 'No Workgroup'];
+const MOCK_LOCATIONS = ['New York Office', 'Remote - US', 'London Office', 'Remote - EU'];
+
+const newUserFormSchema = z.object({
+  name: z.string().min(2, 'Name must be at least 2 characters'),
+  email: z.string().email('Invalid email address'),
+  workgroup: z.string().optional(),
+  location: z.string().optional(),
+  role: z.enum(ALL_ROLES as [Role, ...Role[]], { required_error: 'Role is required' }), // Ensure ALL_ROLES is correctly typed for z.enum
+  password: z.string().min(6, 'Password must be at least 6 characters'),
+  confirmPassword: z.string(),
+}).refine(data => data.password === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ['confirmPassword'],
+});
+
+type NewUserFormValues = z.infer<typeof newUserFormSchema>;
 
 export default function NewUserPage() {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [isLoading, setIsLoading] = useState(false);
+
+  const form = useForm<NewUserFormValues>({
+    resolver: zodResolver(newUserFormSchema),
+    defaultValues: {
+      name: '',
+      email: '',
+      workgroup: '',
+      location: '',
+      role: 'Agent', // Default role
+      password: '',
+      confirmPassword: '',
+    },
+  });
+
+  const onSubmit = async (data: NewUserFormValues) => {
+    setIsLoading(true);
+    try {
+      const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
+      const firebaseUser = userCredential.user;
+
+      const userDocRef = doc(db, 'users', firebaseUser.uid);
+      const newUserForFirestore: Omit<User, 'id' | 'createdAt'> & { createdAt: any; location?: string } = {
+        name: data.name,
+        email: firebaseUser.email!,
+        role: data.role,
+        workgroup: data.workgroup || undefined,
+        location: data.location || undefined,
+        status: 'Active',
+        createdAt: serverTimestamp(),
+        avatar: `https://placehold.co/100x100.png?text=${data.name.charAt(0)}`,
+      };
+
+      await setDoc(userDocRef, newUserForFirestore);
+
+      toast({
+        title: 'User Created Successfully',
+        description: `User ${data.name} has been created with the role ${data.role}.`,
+      });
+      form.reset();
+      router.push('/admin/users');
+    } catch (error: any) {
+      let errorMessage = 'Failed to create user. Please try again.';
+      if (error.code === 'auth/email-already-in-use') {
+        errorMessage = 'This email address is already in use.';
+      } else if (error.code === 'auth/weak-password') {
+        errorMessage = 'The password is too weak.';
+      }
+      console.error('Create user error:', error);
+      toast({
+        title: 'User Creation Failed',
+        description: errorMessage,
+        variant: 'destructive',
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 py-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight font-headline">Create New User</h1>
-          <p className="text-muted-foreground">Fill in the details to add a new user.</p>
+          <p className="text-muted-foreground">Fill in the details to add a new user to the system.</p>
         </div>
-         <Button variant="outline" asChild>
-            <Link href="/admin/users">
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                Back to User List
-            </Link>
+        <Button variant="outline" asChild>
+          <Link href="/admin/users">
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to User List
+          </Link>
         </Button>
       </div>
 
-      <Card className="shadow-lg">
-        <CardHeader>
-          <CardTitle>New User Form</CardTitle>
-          <CardDescription>User creation form will be here.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center justify-center h-60 bg-muted/50 rounded-md">
-            <p className="text-muted-foreground">User creation form placeholder.</p>
-          </div>
-          {/* Actual form fields would go here */}
-        </CardContent>
-      </Card>
+      <form onSubmit={form.handleSubmit(onSubmit)}>
+        <Card className="shadow-xl">
+          <CardHeader>
+            <CardTitle>User Details</CardTitle>
+            <CardDescription>Provide the necessary information for the new user account.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="name">Full Name</Label>
+                <Input id="name" {...form.register('name')} placeholder="John Doe" disabled={isLoading} />
+                {form.formState.errors.name && <p className="text-sm text-destructive mt-1">{form.formState.errors.name.message}</p>}
+              </div>
+              <div>
+                <Label htmlFor="email">Email Address</Label>
+                <Input id="email" type="email" {...form.register('email')} placeholder="user@example.com" disabled={isLoading} />
+                {form.formState.errors.email && <p className="text-sm text-destructive mt-1">{form.formState.errors.email.message}</p>}
+              </div>
+              <div>
+                <Label htmlFor="workgroup">Workgroup (Optional)</Label>
+                <Controller
+                  name="workgroup"
+                  control={form.control}
+                  render={({ field }) => (
+                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoading}>
+                      <SelectTrigger id="workgroup">
+                        <SelectValue placeholder="Select a workgroup" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {MOCK_WORKGROUPS.map((group) => (
+                          <SelectItem key={group} value={group}>{group}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                 {form.formState.errors.workgroup && <p className="text-sm text-destructive mt-1">{form.formState.errors.workgroup.message}</p>}
+              </div>
+              <div>
+                <Label htmlFor="location">Location (Optional)</Label>
+                 <Controller
+                  name="location"
+                  control={form.control}
+                  render={({ field }) => (
+                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoading}>
+                      <SelectTrigger id="location">
+                        <SelectValue placeholder="Select a location" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {MOCK_LOCATIONS.map((loc) => (
+                          <SelectItem key={loc} value={loc}>{loc}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {form.formState.errors.location && <p className="text-sm text-destructive mt-1">{form.formState.errors.location.message}</p>}
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="role">Role</Label>
+                <Controller
+                  name="role"
+                  control={form.control}
+                  render={({ field }) => (
+                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoading}>
+                      <SelectTrigger id="role">
+                        <SelectValue placeholder="Select a role" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ALL_ROLES.map((role) => (
+                          <SelectItem key={role} value={role}>{role}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {form.formState.errors.role && <p className="text-sm text-destructive mt-1">{form.formState.errors.role.message}</p>}
+              </div>
+              <div>
+                <Label htmlFor="password">Password</Label>
+                <Input id="password" type="password" {...form.register('password')} placeholder="••••••••" disabled={isLoading} />
+                {form.formState.errors.password && <p className="text-sm text-destructive mt-1">{form.formState.errors.password.message}</p>}
+              </div>
+              <div>
+                <Label htmlFor="confirmPassword">Confirm Password</Label>
+                <Input id="confirmPassword" type="password" {...form.register('confirmPassword')} placeholder="••••••••" disabled={isLoading} />
+                {form.formState.errors.confirmPassword && <p className="text-sm text-destructive mt-1">{form.formState.errors.confirmPassword.message}</p>}
+              </div>
+            </div>
+          </CardContent>
+          <CardFooter className="border-t pt-6">
+            <Button type="submit" disabled={isLoading} size="lg">
+              {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
+              Create User Account
+            </Button>
+          </CardFooter>
+        </Card>
+      </form>
     </div>
   );
 }
