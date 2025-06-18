@@ -161,45 +161,55 @@ export default function CreateTicketPage() {
 
     const ticketDocRef = doc(collection(db, 'tickets')); 
     const ticketId = ticketDocRef.id;
+    console.log('Generated Ticket ID:', ticketId);
 
     try {
       const uploadedAttachments: TicketAttachment[] = [];
       const filesToUpload = data.attachments || [];
+      console.log('Files to upload:', filesToUpload.length);
 
       for (const file of filesToUpload) {
-          const filePath = `ticket-attachments/${ticketId}/${Date.now()}-${file.name}`;
+          const filePath = `ticket-attachments/${ticketId}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
           const fileStorageRef = storageRef(storage, filePath);
+          console.log(`Preparing to upload ${file.name} to ${filePath}`);
 
           toast({ title: 'Uploading File...', description: `Starting upload for ${file.name}` });
           
           const downloadURL = await new Promise<string>((resolve, reject) => {
+              console.log('File upload promise created for:', file.name);
               const uploadTask = uploadBytesResumable(fileStorageRef, file);
+              console.log('Upload task initiated for:', file.name);
+
               uploadTask.on(
                   'state_changed',
                   (snapshot) => {
                       const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-                      console.log(`Upload for ${file.name} is ${progress.toFixed(2)}% done`);
+                      console.log(`Upload for ${file.name} is ${progress.toFixed(2)}% done. State: ${snapshot.state}`);
                   },
                   (error) => { 
-                      console.error(`Upload failed for ${file.name}:`, error);
+                      console.error(`UPLOAD TASK ERROR for ${file.name}: Code: ${error.code}, Message: ${error.message}`, error);
                       toast({
                           title: 'Upload Failed',
-                          description: `Could not upload ${file.name}. Error: ${error.code || error.message}`,
+                          description: `Could not upload ${file.name}. Error: ${error.code || 'Unknown Firebase Storage Error'} - ${error.message}. Check console & Firebase Storage Rules.`,
                           variant: 'destructive',
+                          duration: 10000, // Longer duration for error messages
                       });
                       reject(error); 
                   },
                   async () => { 
+                      console.log(`Upload complete for ${file.name}. Getting download URL...`);
                       try {
                           const url = await getDownloadURL(uploadTask.snapshot.ref);
+                          console.log(`Download URL for ${file.name}: ${url}`);
                           toast({ title: 'File Uploaded!', description: `${file.name} uploaded successfully.` });
                           resolve(url); 
                       } catch (getUrlError: any) {
-                          console.error(`Failed to get download URL for ${file.name}:`, getUrlError);
+                          console.error(`GET DOWNLOAD URL ERROR for ${file.name}: Code: ${getUrlError.code}, Message: ${getUrlError.message}`, getUrlError);
                           toast({
                               title: 'Error Getting Download URL',
-                              description: `Could not get download URL for ${file.name}. Error: ${getUrlError.code || getUrlError.message}`,
+                              description: `Could not get download URL for ${file.name}. Error: ${getUrlError.code || 'Unknown Error'} - ${getUrlError.message}`,
                               variant: 'destructive',
+                              duration: 10000,
                           });
                           reject(getUrlError);
                       }
@@ -208,7 +218,7 @@ export default function CreateTicketPage() {
           });
 
           uploadedAttachments.push({
-              id: `${Date.now()}-${file.name.replace(/\s+/g, '_')}`, // Unique ID, spaces replaced
+              id: `${Date.now()}-${file.name.replace(/\s+/g, '_')}`,
               name: file.name,
               type: file.type,
               size: file.size,
@@ -230,7 +240,7 @@ export default function CreateTicketPage() {
         source: data.source,
         serviceProduct: data.serviceProduct,
         address: data.address || '',
-        attachments: uploadedAttachments, // Ensure this is assigned
+        attachments: uploadedAttachments,
         createdByUserId: user.id,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -250,11 +260,12 @@ export default function CreateTicketPage() {
       form.reset();
       setAttachedFilesClient([]);
     } catch (error: any) {
-      console.error('Error creating ticket or during file upload process:', error);
+      console.error('MAIN SUBMIT CATCH: Error creating ticket or during file upload process:', error);
       toast({
         title: 'Ticket Creation Failed',
-        description: `An error occurred: ${error.message || 'Please check console for details.'}`,
+        description: `An error occurred: ${error.message || 'Please check console for details.'}. Attachments may not have uploaded.`,
         variant: 'destructive',
+        duration: 10000,
       });
     } finally {
       setIsSubmitting(false);
