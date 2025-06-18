@@ -1,3 +1,4 @@
+
 import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
@@ -17,6 +18,9 @@ const nextConfig: NextConfig = {
         pathname: '/**',
       },
     ],
+  },
+  experimental: {
+    allowedDevOrigins: ['6000-firebase-studio-1750260098694.cluster-ombtxv25tbd6yrjpp3lukp6zhc.cloudworkstations.dev'],
   },
 };
 
