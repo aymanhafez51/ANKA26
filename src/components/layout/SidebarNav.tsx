@@ -12,7 +12,6 @@ import {
   SidebarMenuButton,
   SidebarMenuSub,
   SidebarMenuSubButton,
-  SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { ChevronDownIcon } from 'lucide-react';
@@ -45,13 +44,13 @@ export function SidebarNav({ navLinks, isCollapsed }: SidebarNavProps) {
                 className={cn(
                   "flex items-center justify-between w-full p-2 rounded-md hover:bg-sidebar-accent hover:text-sidebar-accent-foreground text-sm",
                   isParentActive && "bg-sidebar-accent text-sidebar-accent-foreground font-medium",
-                  isCollapsed && "justify-center",
+                  isCollapsed && "h-10 w-10 p-0 justify-center",
                   "data-[state=open]:[&>svg:last-child]:rotate-180"
                 )}
                 disabled={item.disabled}
                 aria-label={item.label}
               >
-                 <div className="flex items-center gap-2">
+                 <div className={cn("flex items-center gap-2", isCollapsed && "w-full justify-center")}>
                   <item.icon className={cn("h-5 w-5 shrink-0", isParentActive ? "text-sidebar-primary" : "text-sidebar-foreground/70")} />
                   {!isCollapsed && <span className="truncate">{item.label}</span>}
                  </div>
@@ -79,9 +78,9 @@ export function SidebarNav({ navLinks, isCollapsed }: SidebarNavProps) {
           isActive={isActive}
           disabled={item.disabled}
           tooltip={isCollapsed ? item.label : undefined}
-          className={cn(isSubItem && "pl-6")} // Indent sub-items
+          className={cn(isSubItem && "pl-6", isCollapsed && "h-10 w-10 p-0 justify-center")} // Indent sub-items
         >
-          <Link href={item.href} target={item.external ? '_blank' : undefined}>
+          <Link href={item.href} target={item.external ? '_blank' : undefined} className={cn(isCollapsed && "flex justify-center w-full")}>
             <item.icon className={cn("h-5 w-5 shrink-0", isActive ? "text-sidebar-primary" : "text-sidebar-foreground/70")} />
             {!isCollapsed && <span className="truncate">{item.label}</span>}
           </Link>
