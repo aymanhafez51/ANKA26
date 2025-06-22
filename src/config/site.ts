@@ -31,10 +31,9 @@ export const NAV_LINKS: NavItem[] = [
     roles: ADMIN_ROLES, 
     children: [
       { label: 'User Management', href: '/admin/users', icon: Users, roles: ADMIN_ROLES },
-      { label: 'Workgroups', href: '/admin/workgroups', icon: Group, roles: ADMIN_ROLES },
       { label: 'CTI Mappings', href: '/admin/cti-mappings', icon: ListChecks, roles: ADMIN_ROLES },
-      { label: 'Reports', href: '/admin/reports', icon: BarChart3, roles: ADMIN_ROLES },
-      { label: 'System Settings', href: '/admin/settings', icon: Settings, roles: ADMIN_ROLES },
+      { label: 'System Lists', href: '/admin/settings', icon: ListChecks, roles: ADMIN_ROLES },
+      { label: 'Reports', href: '/admin/reports', icon: BarChart3, roles: ADMIN_ROLES, disabled: true },
     ],
   },
 ];
@@ -44,11 +43,7 @@ export const USER_NAV_LINKS: NavItem[] = [
    { label: 'Help', href: '/help', icon: LifeBuoy, roles: ALL_ROLES, disabled: true },
 ];
 
-export const TICKET_CATEGORIES = ['Technical Issue', 'Billing Inquiry', 'Product Question', 'Feature Request', 'General Feedback', 'Delivery & Assembly'];
-export const TICKET_TYPES = ['Complaint', 'Request', 'Inquiry', 'Problem'];
 export const TICKET_REASONS = ['Login Issue', 'Payment Failed', 'Software Bug', 'How-to Question', 'Service Outage', 'Missing Items'];
-export const TICKET_SOURCES = ['Email', 'Phone', 'Chat', 'Web Portal', 'Social Media'];
-export const TICKET_SERVICE_PRODUCTS = ['Product A', 'Product B', 'Service X', 'Service Y', 'General Account'];
 export const TICKET_STATUSES: string[] = ['New', 'Open', 'Pending', 'On Hold', 'Resolved', 'Closed', 'Assigned']; // Added 'Assigned' from image
 
 // Adding mock workgroups here if they are generally used, or they can be fetched from Firestore

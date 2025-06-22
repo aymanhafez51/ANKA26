@@ -135,3 +135,16 @@ export interface TicketServiceProductItem {
     updatedAt?: any;
 }
 
+export interface TicketCategoryItem {
+    id: string;
+    name: string;
+    createdAt?: any;
+    updatedAt?: any;
+}
+
+export interface TicketTypeItem {
+    id: string;
+    name: string;
+    createdAt?: any;
+    updatedAt?: any;
+}

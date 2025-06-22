@@ -18,9 +18,7 @@ import { db } from '@/lib/firebase';
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import type { CTIMapping } from '@/types';
-import { TICKET_CATEGORIES, TICKET_TYPES } from '@/config/site';
-
-const MOCK_WORKGROUPS = ['Support Team Alpha', 'Billing Crew', 'Tech Ops', 'Product Experts']; // Using IDs in real app
+import { MOCK_WORKGROUPS } from '@/config/site';
 
 const ctiMappingSchema = z.object({
   reason: z.string().min(1, 'Reason is required.'),
@@ -44,6 +42,10 @@ export default function CTIMappingsPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingMapping, setEditingMapping] = useState<CTIMapping | null>(null);
   const [mappingToDelete, setMappingToDelete] = useState<CTIMapping | null>(null);
+
+  const [categories, setCategories] = useState<string[]>([]);
+  const [types, setTypes] = useState<string[]>([]);
+  const [workgroups, setWorkgroups] = useState<string[]>([]);
 
   const form = useForm<CTIMappingFormValues>({
     resolver: zodResolver(ctiMappingSchema),
@@ -89,7 +91,33 @@ export default function CTIMappingsPage() {
       setIsLoading(false);
     });
 
-    return () => unsubscribe();
+    const catUnsubscribe = onSnapshot(query(collection(db, 'ticketCategories'), orderBy('name', 'asc')), (snapshot) => {
+      setCategories(snapshot.docs.map(doc => doc.data().name));
+    }, (error) => {
+      console.error("Error fetching ticket categories:", error);
+      toast({ title: "Error", description: "Could not fetch ticket categories.", variant: "destructive" });
+    });
+    
+    const typeUnsubscribe = onSnapshot(query(collection(db, 'ticketTypes'), orderBy('name', 'asc')), (snapshot) => {
+      setTypes(snapshot.docs.map(doc => doc.data().name));
+    }, (error) => {
+      console.error("Error fetching ticket types:", error);
+      toast({ title: "Error", description: "Could not fetch ticket types.", variant: "destructive" });
+    });
+
+    const workgroupUnsubscribe = onSnapshot(query(collection(db, 'workgroups'), orderBy('name', 'asc')), (snapshot) => {
+      setWorkgroups(snapshot.docs.map(doc => doc.data().name));
+    }, (error) => {
+      console.error("Error fetching workgroups:", error);
+      toast({ title: "Error", description: "Could not fetch workgroups.", variant: "destructive" });
+    });
+
+    return () => {
+      unsubscribe();
+      catUnsubscribe();
+      typeUnsubscribe();
+      workgroupUnsubscribe();
+    }
   }, [toast]);
 
   const handleOpenDialog = (mapping: CTIMapping | null = null) => {
@@ -283,7 +311,7 @@ export default function CTIMappingsPage() {
                     <Select onValueChange={field.onChange} value={field.value || ''}>
                       <SelectTrigger id="category"><SelectValue placeholder="Select a category" /></SelectTrigger>
                       <SelectContent>
-                        {TICKET_CATEGORIES.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
+                        {categories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   )}
@@ -299,7 +327,7 @@ export default function CTIMappingsPage() {
                     <Select onValueChange={field.onChange} value={field.value || ''}>
                       <SelectTrigger id="type"><SelectValue placeholder="Select a type" /></SelectTrigger>
                       <SelectContent>
-                        {TICKET_TYPES.map(typeVal => <SelectItem key={typeVal} value={typeVal}>{typeVal}</SelectItem>)}
+                        {types.map(typeVal => <SelectItem key={typeVal} value={typeVal}>{typeVal}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   )}
@@ -318,7 +346,7 @@ export default function CTIMappingsPage() {
                     <SelectTrigger id="defaultWorkgroupId"><SelectValue placeholder="-- No Default Workgroup --" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">-- No Default Workgroup --</SelectItem>
-                      {MOCK_WORKGROUPS.map(wg => <SelectItem key={wg} value={wg}>{wg}</SelectItem>)}
+                      {workgroups.map(wg => <SelectItem key={wg} value={wg}>{wg}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 )}

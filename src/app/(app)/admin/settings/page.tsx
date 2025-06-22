@@ -17,7 +17,7 @@ import * as z from 'zod';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import type { Workgroup, TicketSourceItem, TicketServiceProductItem } from '@/types'; // Assuming new types are added
+import type { Workgroup, TicketSourceItem, TicketServiceProductItem, TicketCategoryItem, TicketTypeItem } from '@/types';
 
 // Schemas
 const nameSchema = z.object({
@@ -36,7 +36,6 @@ interface ManageListProps<TItem extends { id: string; name: string; description?
   itemNameSingular: string;
   itemNamePlural: string;
   itemSchema: TFormValues;
-  transformToFirestore?: (data: z.infer<TFormValues>) => Omit<TItem, 'id' | 'createdAt' | 'updatedAt'>;
   defaultFormValues: z.infer<TFormValues>;
   isWorkgroup?: boolean;
 }
@@ -46,7 +45,6 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
   itemNameSingular,
   itemNamePlural,
   itemSchema,
-  transformToFirestore,
   defaultFormValues,
   isWorkgroup = false,
 }: ManageListProps<TItem, TFormValues>) {
@@ -104,21 +102,27 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
   const onSubmit = async (data: z.infer<TFormValues>) => {
     setIsSubmitting(true);
     try {
-      let submissionData: any = transformToFirestore ? transformToFirestore(data) : data;
-      if (isWorkgroup && !editingItem) { // For new workgroups, initialize memberIds
-        submissionData.memberIds = [];
-      }
+      const submissionData: any = { ...data };
       
-      const firestoreData = { ...submissionData, updatedAt: serverTimestamp() };
-
       if (editingItem) {
         const itemDocRef = doc(db, collectionName, editingItem.id);
-        await updateDoc(itemDocRef, firestoreData);
-        toast({ title: `${itemNameSingular} Updated`, description: `${itemNameSingular} "${data.name}" has been updated.` });
+        const updatePayload: any = {
+            ...submissionData,
+            updatedAt: serverTimestamp(),
+        };
+        await updateDoc(itemDocRef, updatePayload);
+        toast({ title: `${itemNameSingular} Updated`, description: `${itemNameSingular} "${(data as any).name}" has been updated.` });
       } else {
-        firestoreData.createdAt = serverTimestamp();
-        await addDoc(collection(db, collectionName), firestoreData);
-        toast({ title: `${itemNameSingular} Added`, description: `New ${itemNameSingular.toLowerCase()} "${data.name}" has been added.` });
+        if (isWorkgroup) {
+            submissionData.memberIds = [];
+        }
+        const addPayload = {
+            ...submissionData,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+        };
+        await addDoc(collection(db, collectionName), addPayload);
+        toast({ title: `${itemNameSingular} Added`, description: `New ${itemNameSingular.toLowerCase()} "${(data as any).name}" has been added.` });
       }
       setIsDialogOpen(false);
       form.reset(defaultFormValues);
@@ -256,22 +260,44 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
   );
 }
 
-export default function SystemSettingsPage() {
+export default function SystemListsPage() {
   return (
     <div className="space-y-6 py-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight font-headline">System Settings</h1>
-          <p className="text-muted-foreground">Manage various system-wide configurations and lists.</p>
+          <h1 className="text-3xl font-bold tracking-tight font-headline">System Lists</h1>
+          <p className="text-muted-foreground">Manage various system-wide lists used in ticket creation and management.</p>
         </div>
       </div>
 
-      <Tabs defaultValue="sources" className="w-full">
-        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-3">
+      <Tabs defaultValue="categories" className="w-full">
+        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-5">
+          <TabsTrigger value="categories">Manage Categories</TabsTrigger>
+          <TabsTrigger value="types">Manage Types</TabsTrigger>
           <TabsTrigger value="sources">Manage Sources</TabsTrigger>
           <TabsTrigger value="service-products">Manage Service/Products</TabsTrigger>
           <TabsTrigger value="workgroups">Manage Workgroups</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="categories">
+          <ManageList<TicketCategoryItem, typeof nameSchema>
+            collectionName="ticketCategories"
+            itemNameSingular="Category"
+            itemNamePlural="Ticket Categories"
+            itemSchema={nameSchema}
+            defaultFormValues={{ name: '' }}
+          />
+        </TabsContent>
+        
+        <TabsContent value="types">
+          <ManageList<TicketTypeItem, typeof nameSchema>
+            collectionName="ticketTypes"
+            itemNameSingular="Type"
+            itemNamePlural="Ticket Types"
+            itemSchema={nameSchema}
+            defaultFormValues={{ name: '' }}
+          />
+        </TabsContent>
 
         <TabsContent value="sources">
           <ManageList<TicketSourceItem, typeof nameSchema>
@@ -300,7 +326,6 @@ export default function SystemSettingsPage() {
             itemNamePlural="Workgroups"
             itemSchema={workgroupSchema}
             defaultFormValues={{ name: '', description: '' }}
-            transformToFirestore={(data) => ({ name: data.name, description: data.description || null, memberIds: editingItem?.memberIds || [] } as any) }
             isWorkgroup={true}
           />
         </TabsContent>

@@ -14,10 +14,10 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/componen
 import { triageTicket } from '@/ai/flows/ticket-triage';
 import { useAuth } from '@/contexts/AuthContext';
 import { Loader2, Save, Wand2 } from 'lucide-react';
-import { TICKET_CATEGORIES, TICKET_TYPES, TICKET_REASONS, TICKET_SOURCES, TICKET_SERVICE_PRODUCTS } from '@/config/site';
+import { TICKET_REASONS } from '@/config/site';
 import { useToast } from '@/hooks/use-toast';
 import { db, storage } from '@/lib/firebase';
-import { collection, serverTimestamp, doc, setDoc } from 'firebase/firestore';
+import { collection, serverTimestamp, doc, setDoc, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import type { Ticket, TicketAttachment } from '@/types';
 
@@ -57,6 +57,11 @@ export default function CreateTicketPage() {
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [attachedFilesClient, setAttachedFilesClient] = useState<File[]>([]);
 
+  const [categories, setCategories] = useState<string[]>([]);
+  const [types, setTypes] = useState<string[]>([]);
+  const [sources, setSources] = useState<string[]>([]);
+  const [serviceProducts, setServiceProducts] = useState<string[]>([]);
+
   const form = useForm<TicketFormValues>({
     resolver: zodResolver(ticketFormSchema),
     defaultValues: {
@@ -74,6 +79,39 @@ export default function CreateTicketPage() {
       attachments: [],
     },
   });
+  
+  useEffect(() => {
+    const fetchListItems = (collectionName: string, setter: React.Dispatch<React.SetStateAction<string[]>>) => {
+        try {
+            const q = query(collection(db, collectionName), orderBy('name', 'asc'));
+            const unsubscribe = onSnapshot(q, (snapshot) => {
+                setter(snapshot.docs.map(doc => doc.data().name));
+            });
+            return unsubscribe;
+        } catch (error) {
+            console.error(`Error fetching ${collectionName}:`, error);
+            toast({
+                title: `Error fetching ${collectionName}`,
+                description: 'Could not load list items.',
+                variant: 'destructive',
+            });
+            return () => {};
+        }
+    };
+    
+    const unsubscribers = [
+        fetchListItems('ticketCategories', setCategories),
+        fetchListItems('ticketTypes', setTypes),
+        fetchListItems('ticketSources', setSources),
+        fetchListItems('ticketServiceProducts', setServiceProducts),
+    ];
+    
+    // Cleanup
+    return () => {
+        unsubscribers.forEach(unsub => unsub());
+    };
+  }, [toast]);
+
 
   const handleGetAiSuggestions = async () => {
     const currentDescription = form.getValues('description');
@@ -368,7 +406,7 @@ export default function CreateTicketPage() {
                     <Select onValueChange={field.onChange} value={field.value || ''}>
                       <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
                       <SelectContent>
-                        {TICKET_CATEGORIES.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
+                        {categories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   )}
@@ -384,7 +422,7 @@ export default function CreateTicketPage() {
                     <Select onValueChange={field.onChange} value={field.value || ''}>
                       <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
                       <SelectContent>
-                        {TICKET_TYPES.map(typeValue => <SelectItem key={typeValue} value={typeValue}>{typeValue}</SelectItem>)}
+                        {types.map(typeValue => <SelectItem key={typeValue} value={typeValue}>{typeValue}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   )}
@@ -416,7 +454,7 @@ export default function CreateTicketPage() {
                         <Select onValueChange={field.onChange} value={field.value || ''}>
                         <SelectTrigger><SelectValue placeholder="Select source" /></SelectTrigger>
                         <SelectContent>
-                            {TICKET_SOURCES.map(sourceValue => <SelectItem key={sourceValue} value={sourceValue}>{sourceValue}</SelectItem>)}
+                            {sources.map(sourceValue => <SelectItem key={sourceValue} value={sourceValue}>{sourceValue}</SelectItem>)}
                         </SelectContent>
                         </Select>
                     )}
@@ -432,7 +470,7 @@ export default function CreateTicketPage() {
                         <Select onValueChange={field.onChange} value={field.value || ''}>
                         <SelectTrigger><SelectValue placeholder="Select service/product" /></SelectTrigger>
                         <SelectContent>
-                            {TICKET_SERVICE_PRODUCTS.map(sp => <SelectItem key={sp} value={sp}>{sp}</SelectItem>)}
+                            {serviceProducts.map(sp => <SelectItem key={sp} value={sp}>{sp}</SelectItem>)}
                         </SelectContent>
                         </Select>
                     )}
@@ -502,6 +540,3 @@ export default function CreateTicketPage() {
     </div>
   );
 }
-    
-
-    
