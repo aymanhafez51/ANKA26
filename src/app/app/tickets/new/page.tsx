@@ -472,7 +472,7 @@ export default function CreateTicketPage() {
                         </Select>
                       )}
                     />
-                    {form.formState.errors.type && <p className="text-sm text-destructive mt-1">{form.formState.errors.type.message}</p>}
+                    {form.formState.errors.type && <p className="text-destructive text-sm mt-1">{form.formState.errors.type.message}</p>}
                   </div>
                   <div>
                     <Label htmlFor="reason">Reason</Label>
@@ -488,7 +488,7 @@ export default function CreateTicketPage() {
                         </Select>
                       )}
                     />
-                    {form.formState.errors.reason && <p className="text-sm text-destructive mt-1">{form.formState.errors.reason.message}</p>}
+                    {form.formState.errors.reason && <p className="text-destructive text-sm mt-1">{form.formState.errors.reason.message}</p>}
                   </div>
                   <div>
                     <Label htmlFor="source">Source</Label>
@@ -611,9 +611,9 @@ export default function CreateTicketPage() {
                                         <p className="text-sm">
                                             <strong className="text-muted-foreground">Reason:</strong> {ticket.reason || 'N/A'}
                                         </p>
-                                        <p className="text-sm flex items-center gap-2">
+                                        <div className="text-sm flex items-center gap-2">
                                             <strong className="text-muted-foreground">Status:</strong> <Badge variant="outline">{ticket.status}</Badge>
-                                        </p>
+                                        </div>
                                     </div>
                                 </li>
                             ))}
