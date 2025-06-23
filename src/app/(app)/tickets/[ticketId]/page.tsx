@@ -15,7 +15,6 @@ import { db, storage } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import type { Ticket, TicketAttachment, TicketComment, CustomerSatisfactionStatus, TicketStatus } from '@/types';
-import { TICKET_STATUSES } from '@/config/site';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -60,7 +59,7 @@ type AddAttachmentFormValues = z.infer<typeof addAttachmentSchema>;
 
 const ticketActionsSchema = z.object({
   comment: z.string().optional(),
-  newStatus: z.string().optional(),
+  updateType: z.string().optional(), // Can be 'Resolve'
   assignedToWorkgroupId: z.string().optional().nullable(),
 });
 type TicketActionsFormValues = z.infer<typeof ticketActionsSchema>;
@@ -101,7 +100,7 @@ export default function TicketDetailPage() {
     resolver: zodResolver(ticketActionsSchema),
     defaultValues: {
       comment: '',
-      newStatus: '',
+      updateType: '',
       assignedToWorkgroupId: '',
     },
   });
@@ -139,7 +138,7 @@ export default function TicketDetailPage() {
         };
         setTicket(ticketData);
         actionsForm.reset({
-          newStatus: data.status || '',
+          updateType: '',
           assignedToWorkgroupId: data.assignedToWorkgroupId || '',
         });
         if(ticketData.customerSatisfaction) {
@@ -301,8 +300,8 @@ export default function TicketDetailPage() {
       toast({ title: 'Error', description: 'User or ticket data not available.', variant: 'destructive' });
       return;
     }
-    if (!data.comment?.trim() && data.newStatus === ticket.status && data.assignedToWorkgroupId === (ticket.assignedToWorkgroupId || '')) {
-      toast({ title: 'No Action Specified', description: 'Please provide a comment, select a new status, or assign a workgroup.', variant: 'destructive' });
+    if (!data.comment?.trim() && !data.updateType && data.assignedToWorkgroupId === (ticket.assignedToWorkgroupId || '')) {
+      toast({ title: 'No Action Specified', description: 'Please provide a comment, select an update type, or assign a workgroup.', variant: 'destructive' });
       return;
     }
 
@@ -325,24 +324,22 @@ export default function TicketDetailPage() {
       changesMade.push('comment added');
     }
 
-    if (data.newStatus && data.newStatus !== ticket.status) {
-      updates.status = data.newStatus as Ticket['status'];
-      if(data.newStatus === 'Resolved') {
-        updates.resolvedAt = serverTimestamp();
-      }
+    if (data.updateType === 'Resolve' && ticket.status !== 'Resolved') {
+      updates.status = 'Resolved' as TicketStatus;
+      updates.resolvedAt = serverTimestamp();
       historyEntries.push({
         id: crypto.randomUUID(),
         userId: user.id,
         userName: user.name,
-        comment: `Status changed from ${ticket.status} to ${data.newStatus}.`,
+        comment: `Status changed from ${ticket.status} to Resolved.`,
         createdAt: new Date().toISOString(),
         isInternal: true,
         type: 'status_change',
       });
-      changesMade.push(`status set to ${data.newStatus}`);
+      changesMade.push(`status set to Resolved`);
     }
     
-    if (data.assignedToWorkgroupId !== undefined && data.assignedToWorkgroupId !== (ticket.assignedToWorkgroupId || null) ) {
+    if (data.assignedToWorkgroupId !== undefined && data.assignedToWorkgroupId !== (ticket.assignedToWorkgroupId || '') ) {
       updates.assignedToWorkgroupId = data.assignedToWorkgroupId;
       updates.assignedToUserId = null;
       const oldWorkgroup = ticket.assignedToWorkgroupId || 'None';
@@ -360,15 +357,15 @@ export default function TicketDetailPage() {
     }
 
     try {
-      if (historyEntries.length > 0) {
-        updates.history = arrayUnion(...historyEntries);
-      }
-      if(Object.keys(updates).length > 1) {
+      if (historyEntries.length > 0 || Object.keys(updates).length > 1) { // Check if there are any updates to make
+        if (historyEntries.length > 0) {
+          updates.history = arrayUnion(...historyEntries);
+        }
         await updateDoc(ticketDocRef, updates);
         toast({ title: 'Ticket Updated', description: `The following updates were made: ${changesMade.join(', ')}.` });
       }
 
-      actionsForm.reset({ comment: '', newStatus: updates.status || ticket.status, assignedToWorkgroupId: updates.assignedToWorkgroupId === null ? '' : (updates.assignedToWorkgroupId || ticket.assignedToWorkgroupId) });
+      actionsForm.reset({ comment: '', updateType: '', assignedToWorkgroupId: updates.assignedToWorkgroupId === null ? '' : (updates.assignedToWorkgroupId || ticket.assignedToWorkgroupId || '') });
       fetchTicket();
     } catch (error) {
       console.error('Error updating ticket:', error);
@@ -635,17 +632,18 @@ export default function TicketDetailPage() {
                       />
                     </div>
                     <div>
-                      <Label htmlFor="newStatus">Update Ticket</Label>
+                      <Label htmlFor="updateType">Update ticket</Label>
                       <Controller
-                        name="newStatus"
+                        name="updateType"
                         control={actionsForm.control}
                         render={({ field }) => (
                           <Select onValueChange={field.onChange} value={field.value || ''}>
-                            <SelectTrigger id="newStatus">
-                              <SelectValue placeholder="Select new status..." />
+                            <SelectTrigger id="updateType">
+                              <SelectValue placeholder="Select an action..." />
                             </SelectTrigger>
                             <SelectContent>
-                              {TICKET_STATUSES.filter(status => status !== 'Closed' && status !== 'Open').map(status => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                              <SelectItem value="Update">Update</SelectItem>
+                              <SelectItem value="Resolve">Resolve</SelectItem>
                             </SelectContent>
                           </Select>
                         )}
@@ -667,7 +665,7 @@ export default function TicketDetailPage() {
             </Card>
           )}
           
-           <Card className="shadow-lg">
+          <Card className="shadow-lg">
             <CardHeader><CardTitle className="text-xl flex items-center"><MessageSquare className="mr-2 h-5 w-5 text-primary"/> Ticket History</CardTitle></CardHeader>
             <CardContent>
               <ScrollArea className="h-[300px] pr-4">
