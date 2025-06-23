@@ -31,7 +31,7 @@ const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 const fileSchema = z.custom<File>((val) => val instanceof File, 'Please upload a file')
   .refine(
     (file) => file.size <= MAX_FILE_SIZE_BYTES,
-    (file) => ({ 
+    (file) => ({
       message: `File "${file.name}" is too large. Size should be less than ${MAX_FILE_SIZE_MB}MB. Current: ${(file.size / (1024*1024)).toFixed(2)}MB`
     })
   );
@@ -59,7 +59,7 @@ export default function CreateTicketPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [attachedFilesClient, setAttachedFilesClient] = useState<File[]>([]);
-  
+
   const [previousTickets, setPreviousTickets] = useState<Ticket[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchedPhone, setSearchedPhone] = useState<string | null>(null);
@@ -108,7 +108,7 @@ export default function CreateTicketPage() {
       const tickets: Ticket[] = [];
       querySnapshot.forEach((doc) => {
         const data = doc.data();
-        let createdAtISO = new Date().toISOString(); 
+        let createdAtISO = new Date().toISOString();
         if (data.createdAt instanceof Timestamp) {
           createdAtISO = data.createdAt.toDate().toISOString();
         }
@@ -134,7 +134,7 @@ export default function CreateTicketPage() {
 
     return () => clearTimeout(debounceTimer);
   }, [customerPhoneValue, fetchPreviousTickets]);
-  
+
   useEffect(() => {
     const fetchListItems = (collectionName: string, setter: React.Dispatch<React.SetStateAction<string[]>>) => {
         try {
@@ -153,14 +153,14 @@ export default function CreateTicketPage() {
             return () => {};
         }
     };
-    
+
     const unsubscribers = [
         fetchListItems('ticketCategories', setCategories),
         fetchListItems('ticketTypes', setTypes),
         fetchListItems('ticketSources', setSources),
         fetchListItems('ticketServiceProducts', setServiceProducts),
     ];
-    
+
     return () => {
         unsubscribers.forEach(unsub => unsub());
     };
@@ -220,7 +220,7 @@ export default function CreateTicketPage() {
             allValidNewFiles.push(file);
         }
       }
-      
+
       const combinedFiles = [...currentFilesState, ...allValidNewFiles];
 
       if (combinedFiles.length > MAX_FILES) {
@@ -230,13 +230,13 @@ export default function CreateTicketPage() {
             variant: "destructive"
         });
         const limitedFiles = combinedFiles.slice(0, MAX_FILES);
-        setAttachedFilesClient(limitedFiles); 
-        form.setValue("attachments", limitedFiles, { shouldValidate: true }); 
+        setAttachedFilesClient(limitedFiles);
+        form.setValue("attachments", limitedFiles, { shouldValidate: true });
       } else {
-        setAttachedFilesClient(combinedFiles); 
-        form.setValue("attachments", combinedFiles, { shouldValidate: true }); 
+        setAttachedFilesClient(combinedFiles);
+        form.setValue("attachments", combinedFiles, { shouldValidate: true });
       }
-      event.target.value = ''; 
+      event.target.value = '';
     }
   };
 
@@ -255,7 +255,6 @@ export default function CreateTicketPage() {
     let newTicketId: string | null = null;
 
     try {
-      // Step 1: Generate the new sequential ticket ID using a transaction
       await runTransaction(db, async (transaction) => {
         const counterRef = doc(db, 'counters', 'ticketCounter');
         const counterDoc = await transaction.get(counterRef);
@@ -264,7 +263,7 @@ export default function CreateTicketPage() {
         if (counterDoc.exists()) {
           newTicketNumber = counterDoc.data().currentNumber + 1;
         }
-        
+
         transaction.set(counterRef, { currentNumber: newTicketNumber }, { merge: true });
         newTicketId = `Ticket-${newTicketNumber}`;
       });
@@ -272,27 +271,26 @@ export default function CreateTicketPage() {
       if (!newTicketId) {
         throw new Error("Failed to generate a new ticket ID.");
       }
-      
+
       const finalTicketId = newTicketId;
 
-      // Step 2: Upload attachments with the new ticket ID
       const uploadedAttachments: TicketAttachment[] = [];
-      const filesToUpload = data.attachments || []; 
+      const filesToUpload = data.attachments || [];
 
       const uploadPromises = filesToUpload.map(file => {
         const filePath = `ticket-attachments/${finalTicketId}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
-        const fileStorageRef = storageRef(storage, filePath); 
-        
+        const fileStorageRef = storageRef(storage, filePath);
+
         return new Promise<TicketAttachment>((resolve, reject) => {
             const uploadTask = uploadBytesResumable(fileStorageRef, file);
             uploadTask.on(
                 'state_changed', null,
-                (error) => { 
+                (error) => {
                     console.error(`Upload failed for ${file.name}:`, error);
                     toast({ title: 'Upload Failed', description: `Could not upload ${file.name}.`, variant: 'destructive' });
-                    reject(error); 
+                    reject(error);
                 },
-                async () => { 
+                async () => {
                     try {
                         const url = await getDownloadURL(uploadTask.snapshot.ref);
                         resolve({
@@ -303,7 +301,7 @@ export default function CreateTicketPage() {
                             downloadURL: url,
                             storagePath: filePath,
                             uploadedAt: new Date().toISOString(),
-                        }); 
+                        });
                     } catch (getUrlError) {
                         console.error(`Error getting download URL for ${file.name}:`, getUrlError);
                         reject(getUrlError);
@@ -318,7 +316,6 @@ export default function CreateTicketPage() {
         uploadedAttachments.push(...settledAttachments);
       }
 
-      // Step 3: Create the new ticket document with the sequential ID
       const ticketDocRef = doc(db, 'tickets', finalTicketId);
       const ticketData: Omit<Ticket, 'id'> = {
         customerName: data.customerName,
@@ -332,7 +329,7 @@ export default function CreateTicketPage() {
         source: data.source,
         serviceProduct: data.serviceProduct,
         address: data.address || '',
-        attachments: uploadedAttachments, 
+        attachments: uploadedAttachments,
         createdByUserId: user.id,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -343,7 +340,7 @@ export default function CreateTicketPage() {
         assignedToUserId: null,
         assignedToUserName: null,
       };
-      
+
       await setDoc(ticketDocRef, ticketData);
 
       toast({
@@ -391,7 +388,7 @@ export default function CreateTicketPage() {
 
       <form onSubmit={form.handleSubmit(onSubmit)} id="ticketForm" className="space-y-0">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-6"> {/* Main form on the left */}
+          <div className="lg:col-span-2 space-y-6">
              <Card>
               <CardHeader><CardTitle className="text-lg">Customer Information</CardTitle></CardHeader>
               <CardContent className="space-y-4">
@@ -504,7 +501,7 @@ export default function CreateTicketPage() {
                             </Select>
                         )}
                         />
-                    {form.formState.errors.source && <p className="text-sm text-destructive mt-1">{form.formState.errors.source.message}</p>}
+                    {form.formState.errors.source && <p className="text-destructive text-sm mt-1">{form.formState.errors.source.message}</p>}
                   </div>
                   <div>
                     <Label htmlFor="serviceProduct">Service/Product</Label>
@@ -520,7 +517,7 @@ export default function CreateTicketPage() {
                             </Select>
                         )}
                         />
-                    {form.formState.errors.serviceProduct && <p className="text-sm text-destructive mt-1">{form.formState.errors.serviceProduct.message}</p>}
+                    {form.formState.errors.serviceProduct && <p className="text-destructive text-sm mt-1">{form.formState.errors.serviceProduct.message}</p>}
                   </div>
                   <div>
                     <Label htmlFor="address">Address (Optional)</Label>
@@ -536,17 +533,17 @@ export default function CreateTicketPage() {
               <CardContent>
                 <div>
                     <Label htmlFor="attachments-input">Upload Files (Max {MAX_FILES} files, up to {MAX_FILE_SIZE_MB}MB each)</Label>
-                    <Input 
-                        id="attachments-input" 
-                        type="file" 
-                        onChange={handleFileChange} 
-                        multiple 
-                        className="cursor-pointer" 
-                        accept="image/jpeg,image/jpg,image/png,image/gif,image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt" 
-                        disabled={isSubmitting} 
+                    <Input
+                        id="attachments-input"
+                        type="file"
+                        onChange={handleFileChange}
+                        multiple
+                        className="cursor-pointer"
+                        accept="image/jpeg,image/jpg,image/png,image/gif,image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt"
+                        disabled={isSubmitting}
                     />
                     <p className="text-xs text-muted-foreground mt-1">Accepted types: images, PDF, DOC, DOCX, XLS, XLSX, TXT.</p>
-                    
+
                     {form.formState.errors.attachments?.message && typeof form.formState.errors.attachments.message === 'string' && (
                       <p className="text-destructive text-sm mt-1">{form.formState.errors.attachments.message}</p>
                     )}
@@ -569,9 +566,9 @@ export default function CreateTicketPage() {
               </CardContent>
             </Card>
           </div>
-          
-          <div className="lg:col-span-1 space-y-6"> {/* Contextual info on the right */}
-            <Card className="sticky top-24">
+
+          <div className="lg:col-span-1 space-y-6">
+            <Card className="max-h-[540px] overflow-y-auto">
                 <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
                     <History className="h-5 w-5 text-primary" />
@@ -579,17 +576,17 @@ export default function CreateTicketPage() {
                 </CardTitle>
                 <CardDescription>History for the entered phone number will appear here.</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-3 h-[calc(100vh-20rem)] overflow-y-auto pr-2">
+                <CardContent className="space-y-3 pr-2">
                     {isSearching ? (
                         <div className="flex items-center justify-center h-full">
                             <Loader2 className="h-8 w-8 animate-spin text-primary" />
                         </div>
                     ) : !searchedPhone ? (
-                        <div className="flex items-center justify-center h-full text-center text-muted-foreground">
+                        <div className="flex items-center justify-center h-full text-center text-muted-foreground p-4">
                             <p>Enter a phone number to search for previous tickets.</p>
                         </div>
                     ) : previousTickets.length === 0 ? (
-                        <div className="flex items-center justify-center h-full text-center text-muted-foreground">
+                        <div className="flex items-center justify-center h-full text-center text-muted-foreground p-4">
                             <p>No previous tickets found for this number.</p>
                         </div>
                     ) : (
