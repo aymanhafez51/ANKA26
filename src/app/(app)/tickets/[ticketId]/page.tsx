@@ -14,8 +14,8 @@ import { format } from 'date-fns';
 import { db, storage } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import type { Ticket, TicketAttachment, TicketComment, Role, CustomerSatisfactionStatus, TicketStatus } from '@/types';
-import { TICKET_STATUSES, TICKET_TYPES, TICKET_CATEGORIES, TICKET_REASONS } from '@/config/site';
+import type { Ticket, TicketAttachment, TicketComment, CustomerSatisfactionStatus, TicketStatus } from '@/types';
+import { TICKET_STATUSES } from '@/config/site';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -24,7 +24,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -35,15 +34,12 @@ import {
   Send,
   PlusCircle,
   Loader2,
-  ExternalLink,
   MessageSquare,
   User,
   ShieldAlert,
   CheckCircle2,
-  Clock,
   Settings2,
   Edit3,
-  Trash2,
   Star
 } from 'lucide-react';
 
@@ -132,7 +128,7 @@ export default function TicketDetailPage() {
 
       if (ticketDocSnap.exists()) {
         const data = ticketDocSnap.data() as Omit<Ticket, 'id' | 'createdAt' | 'updatedAt'> & { createdAt: Timestamp; updatedAt: Timestamp };
-        setTicket({
+        const ticketData = {
           id: ticketDocSnap.id,
           ...data,
           createdAt: data.createdAt.toDate().toISOString(),
@@ -140,11 +136,19 @@ export default function TicketDetailPage() {
           resolvedAt: data.resolvedAt ? (data.resolvedAt as any instanceof Timestamp ? (data.resolvedAt as any).toDate().toISOString() : data.resolvedAt) : null,
           closedAt: data.closedAt ? (data.closedAt as any instanceof Timestamp ? (data.closedAt as any).toDate().toISOString() : data.closedAt) : null,
           slaDueDate: data.slaDueDate ? (data.slaDueDate as any instanceof Timestamp ? (data.slaDueDate as any).toDate().toISOString() : data.slaDueDate) : null,
-        });
+        };
+        setTicket(ticketData);
         actionsForm.reset({
           newStatus: data.status || '',
           assignedToWorkgroupId: data.assignedToWorkgroupId || '',
         });
+        if(ticketData.customerSatisfaction) {
+          resolutionForm.setValue('customerSatisfaction', ticketData.customerSatisfaction);
+        }
+        if(ticketData.closerFeedback) {
+            resolutionForm.setValue('closerFeedback', ticketData.closerFeedback);
+        }
+
       } else {
         toast({ title: 'Ticket Not Found', description: `Ticket with ID ${ticketId} does not exist.`, variant: 'destructive' });
         setTicket(null);
@@ -155,7 +159,7 @@ export default function TicketDetailPage() {
     } finally {
       setIsLoadingTicket(false);
     }
-  }, [ticketId, toast, router, actionsForm]);
+  }, [ticketId, toast, router, actionsForm, resolutionForm]);
 
   useEffect(() => {
     fetchTicket();
@@ -297,7 +301,7 @@ export default function TicketDetailPage() {
       toast({ title: 'Error', description: 'User or ticket data not available.', variant: 'destructive' });
       return;
     }
-    if (!data.comment && !data.newStatus && data.assignedToWorkgroupId === (ticket.assignedToWorkgroupId || '')) {
+    if (!data.comment?.trim() && data.newStatus === ticket.status && data.assignedToWorkgroupId === (ticket.assignedToWorkgroupId || '')) {
       toast({ title: 'No Action Specified', description: 'Please provide a comment, select a new status, or assign a workgroup.', variant: 'destructive' });
       return;
     }
@@ -306,9 +310,7 @@ export default function TicketDetailPage() {
     const ticketDocRef = doc(db, 'tickets', ticket.id);
     const updates: { [key: string]: any } = { updatedAt: serverTimestamp() };
     const historyEntries: TicketComment[] = [];
-    let actionDescription = "Ticket updated: ";
     const changesMade: string[] = [];
-
 
     if (data.comment && data.comment.trim() !== '') {
       historyEntries.push({
@@ -363,7 +365,7 @@ export default function TicketDetailPage() {
       }
       if(Object.keys(updates).length > 1) {
         await updateDoc(ticketDocRef, updates);
-        toast({ title: 'Ticket Updated', description: `${actionDescription} ${changesMade.join(', ')}.` });
+        toast({ title: 'Ticket Updated', description: `The following updates were made: ${changesMade.join(', ')}.` });
       }
 
       actionsForm.reset({ comment: '', newStatus: updates.status || ticket.status, assignedToWorkgroupId: updates.assignedToWorkgroupId === null ? '' : (updates.assignedToWorkgroupId || ticket.assignedToWorkgroupId) });
@@ -455,7 +457,7 @@ export default function TicketDetailPage() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold font-headline flex items-center">
-            Ticket Details: <Badge variant="outline" className="ml-3 text-xl px-3 py-1">{ticket.id.substring(0, 8).toUpperCase()}</Badge>
+            Ticket Details: <Badge variant="outline" className="ml-3 text-xl px-3 py-1">{ticket.id}</Badge>
           </h1>
           <p className="text-muted-foreground">
             Viewing details for ticket created on {displayDate(ticket.createdAt)}. Last updated: {displayDate(ticket.updatedAt)}.
@@ -643,7 +645,7 @@ export default function TicketDetailPage() {
                               <SelectValue placeholder="Select new status..." />
                             </SelectTrigger>
                             <SelectContent>
-                              {TICKET_STATUSES.filter(status => status !== 'Closed').map(status => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                              {TICKET_STATUSES.filter(status => status !== 'Closed' && status !== 'Open').map(status => <SelectItem key={status} value={status}>{status}</SelectItem>)}
                             </SelectContent>
                           </Select>
                         )}
