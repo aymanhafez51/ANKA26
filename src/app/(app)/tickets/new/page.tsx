@@ -22,6 +22,7 @@ import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebas
 import type { Ticket, TicketAttachment } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
+import { format } from 'date-fns';
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE_MB = 5;
@@ -160,7 +161,6 @@ export default function CreateTicketPage() {
         fetchListItems('ticketServiceProducts', setServiceProducts),
     ];
     
-    // Cleanup
     return () => {
         unsubscribers.forEach(unsub => unsub());
     };
@@ -252,51 +252,36 @@ export default function CreateTicketPage() {
       return;
     }
     setIsSubmitting(true);
-    console.log('Form submitted. User:', user.id, 'Data:', data);
 
     const ticketDocRef = doc(collection(db, 'tickets')); 
     const ticketId = ticketDocRef.id;
-    console.log('Generated Ticket ID:', ticketId);
 
     try {
       const uploadedAttachments: TicketAttachment[] = [];
       const filesToUpload = data.attachments || []; 
-      console.log(`Found ${filesToUpload.length} files to attempt upload for ticket ${ticketId}.`);
 
       const uploadPromises = filesToUpload.map(file => {
-        const filePath = `ticket-attachments/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
+        const filePath = `ticket-attachments/${ticketId}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
         const fileStorageRef = storageRef(storage, filePath); 
-        console.log(`Preparing to upload ${file.name} to ${filePath}`);
-
-        toast({ title: 'Starting upload...', description: `Starting upload for ${file.name}`, duration: 3000 });
         
         return new Promise<TicketAttachment>((resolve, reject) => {
-            console.log('File upload promise created for:', file.name);
             const uploadTask = uploadBytesResumable(fileStorageRef, file);
-            console.log('Upload task initiated for:', file.name);
 
             uploadTask.on(
                 'state_changed',
-                (snapshot) => {
-                    const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-                    console.log(`Upload for ${file.name} is ${progress.toFixed(2)}% done. State: ${snapshot.state}`);
-                },
+                null,
                 (error) => { 
-                    console.error(`UPLOAD TASK ERROR for ${file.name}: Code: ${error.code || 'N/A'}, Message: ${error.message}`, error);
+                    console.error(`Upload failed for ${file.name}:`, error);
                     toast({
                         title: 'Upload Failed',
-                        description: `Could not upload ${file.name}. Error: ${error.code || 'UnknownFirebaseStorageError'} - ${error.message}. Check console, network tab & Firebase Storage Rules.`,
+                        description: `Could not upload ${file.name}.`,
                         variant: 'destructive',
-                        duration: 10000,
                     });
                     reject(error); 
                 },
                 async () => { 
-                    console.log(`Upload complete for ${file.name}. Getting download URL...`);
                     try {
                         const url = await getDownloadURL(uploadTask.snapshot.ref);
-                        console.log(`Download URL for ${file.name}: ${url}`);
-                        toast({ title: 'File Uploaded!', description: `${file.name} uploaded successfully.`, duration: 3000 });
                         resolve({
                             id: `${Date.now()}-${file.name.replace(/\s+/g, '_')}`,
                             name: file.name,
@@ -306,14 +291,8 @@ export default function CreateTicketPage() {
                             storagePath: filePath,
                             uploadedAt: new Date().toISOString(),
                         }); 
-                    } catch (getUrlError: any) {
-                        console.error(`GET DOWNLOAD URL ERROR for ${file.name}: Code: ${getUrlError.code || 'N/A'}, Message: ${getUrlError.message}`, getUrlError);
-                        toast({
-                            title: 'Error Getting Download URL',
-                            description: `Could not get download URL for ${file.name}. Error: ${getUrlError.code || 'UnknownError'} - ${getUrlError.message}`,
-                            variant: 'destructive',
-                            duration: 10000,
-                        });
+                    } catch (getUrlError) {
+                        console.error(`Error getting download URL for ${file.name}:`, getUrlError);
                         reject(getUrlError);
                     }
                 }
@@ -322,12 +301,9 @@ export default function CreateTicketPage() {
       });
 
       if (uploadPromises.length > 0) {
-        console.log('Waiting for all attachment uploads to complete...');
         const settledAttachments = await Promise.all(uploadPromises);
         uploadedAttachments.push(...settledAttachments);
-        console.log('All attachments processed. Total uploaded:', uploadedAttachments.length);
       }
-
 
       const ticketData: Omit<Ticket, 'id'> = {
         customerName: data.customerName,
@@ -348,10 +324,9 @@ export default function CreateTicketPage() {
         status: 'New',
         priority: 'Medium',
         slaStatus: null,
-        history: [], // Start with empty history, can add 'created' event later
+        history: [],
       };
       
-      console.log("Attempting to save ticketData to Firestore:", JSON.stringify(ticketData, null, 2));
       await setDoc(ticketDocRef, ticketData);
 
       toast({
@@ -360,13 +335,14 @@ export default function CreateTicketPage() {
       });
       form.reset();
       setAttachedFilesClient([]);
+      setPreviousTickets([]);
+      setSearchedPhone(null);
     } catch (error: any) {
-      console.error('MAIN SUBMIT CATCH: Error creating ticket or during file upload process:', error);
+      console.error('Error creating ticket:', error);
       toast({
         title: 'Ticket Creation Failed',
-        description: `An error occurred: ${error.message || 'Please check console for details.'}. Attachments may not have uploaded. Ensure Firebase Storage rules allow writes.`,
+        description: `An error occurred: ${error.message || 'Please check console for details.'}`,
         variant: 'destructive',
-        duration: 10000,
       });
     } finally {
       setIsSubmitting(false);
@@ -389,7 +365,6 @@ export default function CreateTicketPage() {
     );
   }
 
-
   return (
     <div className="py-8 space-y-6">
       <div>
@@ -397,10 +372,10 @@ export default function CreateTicketPage() {
         <p className="text-muted-foreground">Fill in the details below to create a new support ticket.</p>
       </div>
 
-      <form onSubmit={form.handleSubmit(onSubmit)} id="ticketForm" className="space-y-6">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="space-y-6">
-            <Card>
+      <form onSubmit={form.handleSubmit(onSubmit)} id="ticketForm" className="space-y-0">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6"> {/* Main form on the left */}
+             <Card>
               <CardHeader><CardTitle className="text-lg">Customer Information</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 <div>
@@ -431,18 +406,163 @@ export default function CreateTicketPage() {
                 </div>
               </CardContent>
             </Card>
+
+            <Card>
+              <CardHeader>
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                    <CardTitle className="text-lg">Ticket Details &amp; Description</CardTitle>
+                    <Button type="button" onClick={handleGetAiSuggestions} disabled={isAiLoading || isSubmitting} variant="outline" size="sm">
+                        {isAiLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
+                        Get AI Suggestions
+                    </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <Label htmlFor="description">Description</Label>
+                  <Textarea id="description" {...form.register('description')} rows={5} placeholder="Describe the issue or request in detail..." />
+                  <p className="text-xs text-muted-foreground mt-1">This content will be used for AI suggestions (min 20 characters).</p>
+                  {form.formState.errors.description && <p className="text-destructive text-sm mt-1">{form.formState.errors.description.message}</p>}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                  <div>
+                    <Label htmlFor="category">Category</Label>
+                    <Controller
+                      name="category"
+                      control={form.control}
+                      render={({ field }) => (
+                        <Select onValueChange={field.onChange} value={field.value || ''}>
+                          <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
+                          <SelectContent>
+                            {categories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                    {form.formState.errors.category && <p className="text-destructive text-sm mt-1">{form.formState.errors.category.message}</p>}
+                  </div>
+                  <div>
+                    <Label htmlFor="type">Type</Label>
+                    <Controller
+                      name="type"
+                      control={form.control}
+                      render={({ field }) => (
+                        <Select onValueChange={field.onChange} value={field.value || ''}>
+                          <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
+                          <SelectContent>
+                            {types.map(typeValue => <SelectItem key={typeValue} value={typeValue}>{typeValue}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                    {form.formState.errors.type && <p className="text-destructive text-sm mt-1">{form.formState.errors.type.message}</p>}
+                  </div>
+                  <div>
+                    <Label htmlFor="reason">Reason</Label>
+                    <Controller
+                      name="reason"
+                      control={form.control}
+                      render={({ field }) => (
+                        <Select onValueChange={field.onChange} value={field.value || ''}>
+                          <SelectTrigger><SelectValue placeholder="Select reason" /></SelectTrigger>
+                          <SelectContent>
+                          {TICKET_REASONS.map(reasonValue => <SelectItem key={reasonValue} value={reasonValue}>{reasonValue}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                    {form.formState.errors.reason && <p className="text-destructive text-sm mt-1">{form.formState.errors.reason.message}</p>}
+                  </div>
+                  <div>
+                    <Label htmlFor="source">Source</Label>
+                    <Controller
+                        name="source"
+                        control={form.control}
+                        render={({ field }) => (
+                            <Select onValueChange={field.onChange} value={field.value || ''}>
+                            <SelectTrigger><SelectValue placeholder="Select source" /></SelectTrigger>
+                            <SelectContent>
+                                {sources.map(sourceValue => <SelectItem key={sourceValue} value={sourceValue}>{sourceValue}</SelectItem>)}
+                            </SelectContent>
+                            </Select>
+                        )}
+                        />
+                    {form.formState.errors.source && <p className="text-destructive text-sm mt-1">{form.formState.errors.source.message}</p>}
+                  </div>
+                  <div>
+                    <Label htmlFor="serviceProduct">Service/Product</Label>
+                    <Controller
+                        name="serviceProduct"
+                        control={form.control}
+                        render={({ field }) => (
+                            <Select onValueChange={field.onChange} value={field.value || ''}>
+                            <SelectTrigger><SelectValue placeholder="Select service/product" /></SelectTrigger>
+                            <SelectContent>
+                                {serviceProducts.map(sp => <SelectItem key={sp} value={sp}>{sp}</SelectItem>)}
+                            </SelectContent>
+                            </Select>
+                        )}
+                        />
+                    {form.formState.errors.serviceProduct && <p className="text-destructive text-sm mt-1">{form.formState.errors.serviceProduct.message}</p>}
+                  </div>
+                  <div>
+                    <Label htmlFor="address">Address (Optional)</Label>
+                    <Input id="address" {...form.register('address')} />
+                    {form.formState.errors.address && <p className="text-destructive text-sm mt-1">{form.formState.errors.address.message}</p>}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader><CardTitle className="text-lg">Attachments (Optional)</CardTitle></CardHeader>
+              <CardContent>
+                <div>
+                    <Label htmlFor="attachments-input">Upload Files (Max {MAX_FILES} files, up to {MAX_FILE_SIZE_MB}MB each)</Label>
+                    <Input 
+                        id="attachments-input" 
+                        type="file" 
+                        onChange={handleFileChange} 
+                        multiple 
+                        className="cursor-pointer" 
+                        accept="image/jpeg,image/jpg,image/png,image/gif,image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt" 
+                        disabled={isSubmitting} 
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">Accepted types: images, PDF, DOC, DOCX, XLS, XLSX, TXT.</p>
+                    
+                    {form.formState.errors.attachments?.message && typeof form.formState.errors.attachments.message === 'string' && (
+                      <p className="text-destructive text-sm mt-1">{form.formState.errors.attachments.message}</p>
+                    )}
+                    {Array.isArray(form.formState.errors.attachments) && form.formState.errors.attachments.map((error, index) => (
+                        error && error.message && <p key={`file-err-${index}`} className="text-destructive text-sm mt-1">{error.message}</p>
+                    ))}
+
+                    {attachedFilesClient.length > 0 && (
+                        <div className="mt-2 space-y-1 text-sm">
+                            <p className="font-medium">Selected files ({attachedFilesClient.length}/{MAX_FILES}):</p>
+                            {attachedFilesClient.map(file => (
+                            <div key={file.name + '-' + file.lastModified} className="flex justify-between items-center p-1 bg-muted rounded">
+                                <span className="truncate max-w-[calc(100%-70px)]">{file.name} ({(file.size / (1024*1024)).toFixed(2)} MB)</span>
+                                <Button type="button" variant="ghost" size="sm" onClick={() => removeFile(file.name)} className="text-destructive hover:text-destructive h-auto py-0.5 px-1.5" disabled={isSubmitting}>Remove</Button>
+                            </div>
+                            ))}
+                        </div>
+                    )}
+                  </div>
+              </CardContent>
+            </Card>
           </div>
           
-          <div className="space-y-6">
-            <Card>
+          <div className="lg:col-span-1 space-y-6"> {/* Contextual info on the right */}
+            <Card className="sticky top-24">
                 <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
                     <History className="h-5 w-5 text-primary" />
                     Previous Tickets
                 </CardTitle>
-                <CardDescription>Previously logged tickets for this phone number will appear here.</CardDescription>
+                <CardDescription>History for the entered phone number will appear here.</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-3 h-[300px] overflow-y-auto pr-2">
+                <CardContent className="space-y-3 h-[calc(100vh-20rem)] overflow-y-auto pr-2">
                     {isSearching ? (
                         <div className="flex items-center justify-center h-full">
                             <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -456,20 +576,27 @@ export default function CreateTicketPage() {
                             <p>No previous tickets found for this number.</p>
                         </div>
                     ) : (
-                        <ul className="space-y-2">
+                        <ul className="space-y-3">
                             {previousTickets.map((ticket) => (
-                                <li key={ticket.id} className="flex items-center justify-between gap-2 rounded-md border p-2 hover:bg-muted/50">
-                                    <div className="flex-1 truncate">
-                                        <p className="font-semibold truncate" title={ticket.id}>{ticket.id.substring(0, 8)}...</p>
-                                        <p className="text-sm text-muted-foreground truncate" title={ticket.reason}>{ticket.reason}</p>
-                                    </div>
-                                    <div className="flex items-center gap-2 shrink-0">
-                                        <Badge variant="outline">{ticket.status}</Badge>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                <li key={ticket.id} className="flex flex-col gap-2 rounded-md border p-3 hover:bg-muted/50">
+                                    <div className="flex items-start justify-between">
+                                        <div>
+                                            <p className="font-semibold text-sm">ID: {ticket.id.substring(0, 8)}...</p>
+                                            <p className="text-xs text-muted-foreground">{format(new Date(ticket.createdAt), 'MMM dd, yyyy')}</p>
+                                        </div>
+                                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" asChild>
                                             <Link href={`/app/tickets/${ticket.id}`} target="_blank" rel="noopener noreferrer">
                                                 <ExternalLink className="h-4 w-4" />
                                             </Link>
                                         </Button>
+                                    </div>
+                                    <div>
+                                        <p className="text-sm">
+                                            <strong className="text-muted-foreground">Reason:</strong> {ticket.reason || 'N/A'}
+                                        </p>
+                                        <p className="text-sm flex items-center gap-2">
+                                            <strong className="text-muted-foreground">Status:</strong> <Badge variant="outline">{ticket.status}</Badge>
+                                        </p>
                                     </div>
                                 </li>
                             ))}
@@ -479,158 +606,9 @@ export default function CreateTicketPage() {
             </Card>
           </div>
         </div>
-
-        <Card>
-          <CardHeader>
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-                <CardTitle className="text-lg">Ticket Details &amp; Description</CardTitle>
-                <Button type="button" onClick={handleGetAiSuggestions} disabled={isAiLoading || isSubmitting} variant="outline" size="sm">
-                    {isAiLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                    Get AI Suggestions
-                </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <Label htmlFor="description">Description</Label>
-              <Textarea id="description" {...form.register('description')} rows={5} placeholder="Describe the issue or request in detail..." />
-              <p className="text-xs text-muted-foreground mt-1">This content will be used for AI suggestions (min 20 characters).</p>
-              {form.formState.errors.description && <p className="text-destructive text-sm mt-1">{form.formState.errors.description.message}</p>}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              <div>
-                <Label htmlFor="category">Category</Label>
-                <Controller
-                  name="category"
-                  control={form.control}
-                  render={({ field }) => (
-                    <Select onValueChange={field.onChange} value={field.value || ''}>
-                      <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
-                      <SelectContent>
-                        {categories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                {form.formState.errors.category && <p className="text-destructive text-sm mt-1">{form.formState.errors.category.message}</p>}
-              </div>
-              <div>
-                <Label htmlFor="type">Type</Label>
-                 <Controller
-                  name="type"
-                  control={form.control}
-                  render={({ field }) => (
-                    <Select onValueChange={field.onChange} value={field.value || ''}>
-                      <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
-                      <SelectContent>
-                        {types.map(typeValue => <SelectItem key={typeValue} value={typeValue}>{typeValue}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                {form.formState.errors.type && <p className="text-destructive text-sm mt-1">{form.formState.errors.type.message}</p>}
-              </div>
-              <div>
-                <Label htmlFor="reason">Reason</Label>
-                 <Controller
-                  name="reason"
-                  control={form.control}
-                  render={({ field }) => (
-                    <Select onValueChange={field.onChange} value={field.value || ''}>
-                      <SelectTrigger><SelectValue placeholder="Select reason" /></SelectTrigger>
-                      <SelectContent>
-                       {TICKET_REASONS.map(reasonValue => <SelectItem key={reasonValue} value={reasonValue}>{reasonValue}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                {form.formState.errors.reason && <p className="text-destructive text-sm mt-1">{form.formState.errors.reason.message}</p>}
-              </div>
-              <div>
-                <Label htmlFor="source">Source</Label>
-                <Controller
-                    name="source"
-                    control={form.control}
-                    render={({ field }) => (
-                        <Select onValueChange={field.onChange} value={field.value || ''}>
-                        <SelectTrigger><SelectValue placeholder="Select source" /></SelectTrigger>
-                        <SelectContent>
-                            {sources.map(sourceValue => <SelectItem key={sourceValue} value={sourceValue}>{sourceValue}</SelectItem>)}
-                        </SelectContent>
-                        </Select>
-                    )}
-                    />
-                {form.formState.errors.source && <p className="text-destructive text-sm mt-1">{form.formState.errors.source.message}</p>}
-              </div>
-              <div>
-                <Label htmlFor="serviceProduct">Service/Product</Label>
-                 <Controller
-                    name="serviceProduct"
-                    control={form.control}
-                    render={({ field }) => (
-                        <Select onValueChange={field.onChange} value={field.value || ''}>
-                        <SelectTrigger><SelectValue placeholder="Select service/product" /></SelectTrigger>
-                        <SelectContent>
-                            {serviceProducts.map(sp => <SelectItem key={sp} value={sp}>{sp}</SelectItem>)}
-                        </SelectContent>
-                        </Select>
-                    )}
-                    />
-                {form.formState.errors.serviceProduct && <p className="text-destructive text-sm mt-1">{form.formState.errors.serviceProduct.message}</p>}
-              </div>
-               <div>
-                <Label htmlFor="address">Address (Optional)</Label>
-                <Input id="address" {...form.register('address')} />
-                {form.formState.errors.address && <p className="text-destructive text-sm mt-1">{form.formState.errors.address.message}</p>}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader><CardTitle className="text-lg">Attachments (Optional)</CardTitle></CardHeader>
-          <CardContent>
-            <div>
-                <Label htmlFor="attachments-input">Upload Files (Max {MAX_FILES} files, up to {MAX_FILE_SIZE_MB}MB each)</Label>
-                <Input 
-                    id="attachments-input" 
-                    type="file" 
-                    onChange={handleFileChange} 
-                    multiple 
-                    className="cursor-pointer" 
-                    accept="image/jpeg,image/jpg,image/png,image/gif,image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt" 
-                    disabled={isSubmitting} 
-                />
-                 <p className="text-xs text-muted-foreground mt-1">Accepted types: images (JPEG, PNG, GIF, etc.), PDF, DOC, DOCX, XLS, XLSX, TXT.</p>
-                 
-                {form.formState.errors.attachments?.message && typeof form.formState.errors.attachments.message === 'string' && (
-                  <p className="text-destructive text-sm mt-1">{form.formState.errors.attachments.message}</p>
-                )}
-                {Array.isArray(form.formState.errors.attachments) && form.formState.errors.attachments.map((error, index) => {
-                    if (error && error.message) {
-                        return <p key={`file-err-${index}`} className="text-destructive text-sm mt-1">{error.message}</p>;
-                    }
-                    return null;
-                })}
-
-                 {attachedFilesClient.length > 0 && (
-                    <div className="mt-2 space-y-1 text-sm">
-                        <p className="font-medium">Selected files ({attachedFilesClient.length}/{MAX_FILES}):</p>
-                        {attachedFilesClient.map(file => (
-                        <div key={file.name + '-' + file.lastModified} className="flex justify-between items-center p-1 bg-muted rounded">
-                            <span className="truncate max-w-[calc(100%-70px)]">{file.name} ({(file.size / (1024*1024)).toFixed(2)} MB)</span>
-                            <Button type="button" variant="ghost" size="sm" onClick={() => removeFile(file.name)} className="text-destructive hover:text-destructive h-auto py-0.5 px-1.5" disabled={isSubmitting}>Remove</Button>
-                        </div>
-                        ))}
-                    </div>
-                )}
-              </div>
-          </CardContent>
-        </Card>
       </form>
 
-      <CardFooter className="flex justify-end gap-4 p-6 border-t mt-6">
+      <CardFooter className="flex justify-end gap-4 p-6 border-t mt-0">
           <Button type="button" variant="outline" onClick={() => { form.reset(); setAttachedFilesClient([]); }} disabled={isSubmitting}>
               Reset Form
           </Button>
@@ -642,5 +620,3 @@ export default function CreateTicketPage() {
     </div>
   );
 }
-
-    
