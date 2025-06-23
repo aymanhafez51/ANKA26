@@ -20,13 +20,10 @@ import { doc, getDoc, updateDoc, serverTimestamp, collection, query, orderBy, on
 import { ALL_ROLES } from '@/config/site';
 import type { User, Role } from '@/types';
 
-// Placeholder data - in a real app, fetch this from Firestore or config
-const MOCK_LOCATIONS = ['New York Office', 'Remote - US', 'London Office', 'Remote - EU'];
-
 const editUserFormSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   workgroup: z.string().optional().nullable(),
-  location: z.string().optional(),
+  location: z.string().optional().nullable(),
   role: z.enum(ALL_ROLES as [Role, ...Role[]], { required_error: 'Role is required' }),
 });
 
@@ -41,6 +38,7 @@ export default function EditUserPage() {
   const [isFetchingUser, setIsFetchingUser] = useState(true);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [workgroups, setWorkgroups] = useState<string[]>([]);
+  const [locations, setLocations] = useState<string[]>([]);
 
   const form = useForm<EditUserFormValues>({
     resolver: zodResolver(editUserFormSchema),
@@ -106,7 +104,25 @@ export default function EditUserPage() {
       }
     );
 
-    return () => workgroupUnsubscribe();
+    const locationUnsubscribe = onSnapshot(
+      query(collection(db, 'ticketLocations'), orderBy('name', 'asc')),
+      (snapshot) => {
+        setLocations(snapshot.docs.map((doc) => doc.data().name));
+      },
+      (error) => {
+        console.error('Error fetching locations:', error);
+        toast({
+          title: 'Error',
+          description: 'Could not fetch locations.',
+          variant: 'destructive',
+        });
+      }
+    );
+
+    return () => {
+      workgroupUnsubscribe();
+      locationUnsubscribe();
+    };
   }, [toast]);
 
   const onSubmit = async (data: EditUserFormValues) => {
@@ -226,12 +242,13 @@ export default function EditUserPage() {
                     name="location"
                     control={form.control}
                     render={({ field }) => (
-                        <Select onValueChange={field.onChange} value={field.value || ''} disabled={isLoading}>
+                        <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'} disabled={isLoading}>
                         <SelectTrigger id="location">
                             <SelectValue placeholder="Select a location" />
                         </SelectTrigger>
                         <SelectContent>
-                            {MOCK_LOCATIONS.map((loc) => (
+                            <SelectItem value="none">-- No Location --</SelectItem>
+                            {locations.map((loc) => (
                             <SelectItem key={loc} value={loc}>{loc}</SelectItem>
                             ))}
                         </SelectContent>

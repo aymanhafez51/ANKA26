@@ -148,3 +148,10 @@ export interface TicketTypeItem {
     createdAt?: any;
     updatedAt?: any;
 }
+
+export interface LocationItem {
+    id: string;
+    name: string;
+    createdAt?: any;
+    updatedAt?: any;
+}
