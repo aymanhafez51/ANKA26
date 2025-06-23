@@ -142,7 +142,7 @@ export default function OverviewPage() {
             </Link>
           </Button>
           <Button asChild>
-            <Link href="/app/tickets/all"> {/* Assuming /tickets/all is the correct path for all tickets view */}
+            <Link href="/app/tickets/all">
               <ListFilter className="mr-2 h-4 w-4" />
               All Tickets
             </Link>
@@ -216,13 +216,18 @@ export default function OverviewPage() {
                     <TableCell className="hidden lg:table-cell">{ticket.category}</TableCell>
                     <TableCell className="hidden lg:table-cell">{ticket.reason}</TableCell>
                     <TableCell>
-                      <Badge 
-                        variant={ticket.status === 'New' || ticket.status === 'Open' ? 'default' : ticket.status === 'Resolved' || ticket.status === 'Closed' ? 'outline' : 'secondary'}
+                       <Badge
+                        variant={
+                          ticket.status === 'Resolved' || ticket.status === 'Closed'
+                            ? 'outline'
+                            : ticket.status === 'On Hold'
+                            ? 'secondary'
+                            : 'default'
+                        }
                         className={
-                            ticket.status === 'New' ? 'bg-blue-500/20 text-blue-700 border-blue-500/50' :
                             ticket.status === 'Open' ? 'bg-primary/10 text-primary border-primary/50' :
-                            ticket.status === 'Pending' || ticket.status === 'On Hold' ? 'bg-yellow-500/20 text-yellow-700 border-yellow-500/50' :
-                            '' // Resolved/Closed use outline default
+                            ticket.status === 'On Hold' ? 'bg-yellow-500/20 text-yellow-700 border-yellow-500/50' :
+                            ''
                         }
                       >
                         {ticket.status}
@@ -244,4 +249,3 @@ export default function OverviewPage() {
     </div>
   );
 }
-    

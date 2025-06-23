@@ -18,15 +18,17 @@ import { useToast } from '@/hooks/use-toast';
 import { auth, db } from '@/lib/firebase';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp, collection, query, orderBy, onSnapshot } from 'firebase/firestore';
-import { ALL_ROLES } from '@/config/site'; // Assuming ROLES are defined here
+import { ALL_ROLES } from '@/config/site';
 import type { User, Role } from '@/types';
+import { Switch } from '@/components/ui/switch';
 
 const newUserFormSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Invalid email address'),
   workgroup: z.string().optional().nullable(),
   location: z.string().optional().nullable(),
-  role: z.enum(ALL_ROLES as [Role, ...Role[]], { required_error: 'Role is required' }), // Ensure ALL_ROLES is correctly typed for z.enum
+  role: z.enum(ALL_ROLES as [Role, ...Role[]], { required_error: 'Role is required' }),
+  status: z.boolean().default(true),
   password: z.string().min(6, 'Password must be at least 6 characters'),
   confirmPassword: z.string(),
 }).refine(data => data.password === data.confirmPassword, {
@@ -50,7 +52,8 @@ export default function NewUserPage() {
       email: '',
       workgroup: '',
       location: '',
-      role: 'Agent', // Default role
+      role: 'Agent',
+      status: true,
       password: '',
       confirmPassword: '',
     },
@@ -106,7 +109,7 @@ export default function NewUserPage() {
         role: data.role,
         workgroup: data.workgroup || undefined,
         location: data.location || undefined,
-        status: 'Active',
+        status: data.status ? 'Active' : 'Inactive',
         createdAt: serverTimestamp(),
         avatar: `https://placehold.co/100x100.png?text=${data.name.charAt(0)}`,
       };
@@ -234,6 +237,29 @@ export default function NewUserPage() {
                   )}
                 />
                 {form.formState.errors.role && <p className="text-sm text-destructive mt-1">{form.formState.errors.role.message}</p>}
+              </div>
+               <div>
+                <Label htmlFor="status-switch" className="mb-2 block">Status</Label>
+                 <div className="flex items-center space-x-3">
+                    <Controller
+                        name="status"
+                        control={form.control}
+                        render={({ field }) => (
+                            <Switch
+                                id="status-switch"
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                                disabled={isLoading}
+                                aria-readonly={isLoading}
+                            />
+                        )}
+                    />
+                    <Label htmlFor="status-switch" className="text-muted-foreground font-normal">
+                        {form.watch('status') ? 'Active' : 'Inactive'}
+                    </Label>
+                 </div>
+                 <p className="text-xs text-muted-foreground mt-1">New user will be set to this status upon creation.</p>
+                {form.formState.errors.status && <p className="text-sm text-destructive mt-1">{form.formState.errors.status.message}</p>}
               </div>
               <div>
                 <Label htmlFor="password">Password</Label>

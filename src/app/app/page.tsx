@@ -11,10 +11,10 @@ import Image from 'next/image';
 
 // Mock data for dashboard cards
 const metrics = [
-  { title: 'My Actionable Queue', value: '0', icon: ListFilter, color: 'text-primary' , forRoles: ['Agent', 'Supervisor']}, // Value changed to 0
+  { title: 'My Actionable Queue', value: '0', icon: ListFilter, color: 'text-primary' , forRoles: ['Agent', 'CSC Agent', 'Supervisor']}, // Value changed to 0
   { title: 'Total Open Tickets', value: '0', icon: BarChart, color: 'text-accent' , forRoles: ['Supervisor', 'Admin', 'Owner']}, // Value changed to 0
-  { title: 'Tickets Closed Today', value: '0', icon: CheckCircle, color: 'text-green-500', forRoles: ['Agent', 'Supervisor', 'Admin', 'Owner'] }, // Value changed to 0
-  { title: 'SLA At Risk', value: '0', icon: AlertTriangle, color: 'text-yellow-500', forRoles: ['Agent', 'Supervisor', 'Admin', 'Owner'] }, // Value changed to 0
+  { title: 'Tickets Closed Today', value: '0', icon: CheckCircle, color: 'text-green-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] }, // Value changed to 0
+  { title: 'SLA At Risk', value: '0', icon: AlertTriangle, color: 'text-yellow-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] }, // Value changed to 0
   { title: 'Overdue Tickets', value: '0', icon: Clock, color: 'text-destructive' , forRoles: ['Supervisor', 'Admin', 'Owner']}, // Value changed to 0
   { title: 'Team Performance', value: 'N/A', icon: Users, color: 'text-blue-500', forRoles: ['Supervisor'] }, // Value changed to N/A
 ];
@@ -33,7 +33,7 @@ export default function DashboardPage() {
             {user ? `Welcome back, ${user.name}!` : 'Welcome!'} Here's an overview of your support operations.
           </p>
         </div>
-        {user && (user.role === 'Agent' || user.role === 'Supervisor' || user.role === 'Admin') && (
+        {user && (user.role === 'Agent' || user.role === 'CSC Agent' || user.role === 'Supervisor' || user.role === 'Admin') && (
           <Button asChild size="lg">
             <Link href="/app/tickets/new">
               <TicketPlus className="mr-2 h-5 w-5" /> Create New Ticket

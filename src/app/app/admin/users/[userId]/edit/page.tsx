@@ -19,12 +19,14 @@ import { db } from '@/lib/firebase';
 import { doc, getDoc, updateDoc, serverTimestamp, collection, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { ALL_ROLES } from '@/config/site';
 import type { User, Role } from '@/types';
+import { Switch } from '@/components/ui/switch';
 
 const editUserFormSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   workgroup: z.string().optional().nullable(),
   location: z.string().optional().nullable(),
   role: z.enum(ALL_ROLES as [Role, ...Role[]], { required_error: 'Role is required' }),
+  status: z.boolean(),
 });
 
 type EditUserFormValues = z.infer<typeof editUserFormSchema>;
@@ -46,7 +48,8 @@ export default function EditUserPage() {
       name: '',
       workgroup: '',
       location: '',
-      role: 'Agent', // Default role
+      role: 'Agent',
+      status: true,
     },
   });
 
@@ -62,6 +65,7 @@ export default function EditUserPage() {
           form.reset({
             name: userData.name,
             role: userData.role,
+            status: userData.status === 'Active',
             workgroup: userData.workgroup || '',
             location: userData.location || '',
           });
@@ -132,6 +136,7 @@ export default function EditUserPage() {
       await updateDoc(userDocRef, {
         name: data.name,
         role: data.role,
+        status: data.status ? 'Active' : 'Inactive',
         workgroup: data.workgroup || null, // Store as null if empty
         location: data.location || null, // Store as null if empty
         updatedAt: serverTimestamp(), // Firestore server timestamp for updates
@@ -212,6 +217,31 @@ export default function EditUserPage() {
                 />
                 {form.formState.errors.role && <p className="text-sm text-destructive mt-1">{form.formState.errors.role.message}</p>}
               </div>
+
+               <div>
+                <Label htmlFor="status-switch" className="mb-2 block">Status</Label>
+                <div className="flex items-center space-x-3">
+                    <Controller
+                        name="status"
+                        control={form.control}
+                        render={({ field }) => (
+                            <Switch
+                                id="status-switch"
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                                disabled={isLoading}
+                                aria-readonly={isLoading}
+                            />
+                        )}
+                    />
+                    <Label htmlFor="status-switch" className="text-muted-foreground font-normal">
+                        {form.watch('status') ? 'Active' : 'Inactive'}
+                    </Label>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">Inactive users cannot log in to the application.</p>
+                {form.formState.errors.status && <p className="text-sm text-destructive mt-1">{form.formState.errors.status.message}</p>}
+              </div>
+
             </div>
 
             <div className="space-y-4">
