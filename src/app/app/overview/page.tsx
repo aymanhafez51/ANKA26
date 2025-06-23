@@ -61,8 +61,8 @@ export default function OverviewPage() {
         
         fetchedTickets.push(ticket);
 
-        // Calculate counts
-        if (ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
+        // Calculate counts based on your definitions
+        if (ticket.status && ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
           openCount++;
         }
         if (!ticket.assignedToUserId && !ticket.assignedToWorkgroupId) {
@@ -111,7 +111,7 @@ export default function OverviewPage() {
     if (ticket.assignedToWorkgroupId) {
       // In a real app, you'd fetch the workgroup's name here.
       // For now, returning Group ID.
-      return `Group: ${ticket.assignedToWorkgroupId.substring(0,8)}...`;
+      return `Group: ${ticket.assignedToWorkgroupId}`;
     }
     return 'Unassigned';
   };
@@ -158,7 +158,7 @@ export default function OverviewPage() {
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold">{isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : totalOpenTickets}</div>
-            <p className="text-xs text-muted-foreground pt-1">Currently active and pending</p>
+            <p className="text-xs text-muted-foreground pt-1">Tickets not resolved or closed</p>
           </CardContent>
         </Card>
         <Card className="shadow-lg">
@@ -168,7 +168,7 @@ export default function OverviewPage() {
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold">{isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : totalUnassignedTickets}</div>
-            <p className="text-xs text-muted-foreground pt-1">Waiting for assignment</p>
+            <p className="text-xs text-muted-foreground pt-1">Tickets waiting for assignment</p>
           </CardContent>
         </Card>
       </div>
@@ -206,7 +206,7 @@ export default function OverviewPage() {
                       <Button variant="link" asChild className="p-0 h-auto">
                         <Link href={`/app/tickets/${ticket.id}`}>
                           <Badge variant="default" className="font-semibold truncate hover:underline cursor-pointer">
-                            {ticket.id.substring(0, 8)}...
+                            {ticket.id}
                           </Badge>
                         </Link>
                       </Button>

@@ -1,28 +1,104 @@
 
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { BarChart, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell } from 'lucide-react';
+import { BarChart, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import Image from 'next/image';
-
-// Mock data for dashboard cards
-const metrics = [
-  { title: 'My Actionable Queue', value: '0', icon: ListFilter, color: 'text-primary' , forRoles: ['Agent', 'CSC Agent', 'Supervisor']}, // Value changed to 0
-  { title: 'Total Open Tickets', value: '0', icon: BarChart, color: 'text-accent' , forRoles: ['Supervisor', 'Admin', 'Owner']}, // Value changed to 0
-  { title: 'Tickets Closed Today', value: '0', icon: CheckCircle, color: 'text-green-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] }, // Value changed to 0
-  { title: 'SLA At Risk', value: '0', icon: AlertTriangle, color: 'text-yellow-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] }, // Value changed to 0
-  { title: 'Overdue Tickets', value: '0', icon: Clock, color: 'text-destructive' , forRoles: ['Supervisor', 'Admin', 'Owner']}, // Value changed to 0
-  { title: 'Team Performance', value: 'N/A', icon: Users, color: 'text-blue-500', forRoles: ['Supervisor'] }, // Value changed to N/A
-];
+import { db } from '@/lib/firebase';
+import { collection, query, onSnapshot, where, Timestamp } from 'firebase/firestore';
+import type { Ticket } from '@/types';
+import { isToday } from 'date-fns';
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const [isLoading, setIsLoading] = useState(true);
+  const [metrics, setMetrics] = useState({
+    myActionableQueue: 0,
+    totalOpenTickets: 0,
+    ticketsClosedToday: 0,
+    slaAtRisk: 0,
+    overdueTickets: 0,
+  });
 
-  const userMetrics = metrics.filter(metric => user && metric.forRoles.includes(user.role));
+  useEffect(() => {
+    if (!user) {
+      setIsLoading(false);
+      return;
+    }
+    
+    setIsLoading(true);
+    const ticketsCollectionRef = collection(db, 'tickets');
+    const q = query(ticketsCollectionRef);
+
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+      let myActionableQueueCount = 0;
+      let totalOpenTicketsCount = 0;
+      let ticketsClosedTodayCount = 0;
+      let slaAtRiskCount = 0;
+      let overdueTicketsCount = 0;
+
+      querySnapshot.forEach((doc) => {
+        const ticket = doc.data() as Ticket;
+
+        // My Actionable Queue
+        if (ticket.assignedToUserId === user.id && ticket.status && ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
+          myActionableQueueCount++;
+        }
+        
+        // Total Open Tickets
+        if (ticket.status && ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
+          totalOpenTicketsCount++;
+        }
+        
+        // Tickets Closed Today
+        if (ticket.status === 'Closed' && ticket.closedAt) {
+          const closedDate = ticket.closedAt instanceof Timestamp ? ticket.closedAt.toDate() : new Date(ticket.closedAt as string);
+          if (isToday(closedDate)) {
+            ticketsClosedTodayCount++;
+          }
+        }
+        
+        // SLA At Risk
+        if (ticket.slaStatus === 'At Risk') {
+          slaAtRiskCount++;
+        }
+        
+        // Overdue Tickets
+        if (ticket.slaStatus === 'Breached') {
+          overdueTicketsCount++;
+        }
+      });
+      
+      setMetrics({
+        myActionableQueue: myActionableQueueCount,
+        totalOpenTickets: totalOpenTicketsCount,
+        ticketsClosedToday: ticketsClosedTodayCount,
+        slaAtRisk: slaAtRiskCount,
+        overdueTickets: overdueTicketsCount,
+      });
+      setIsLoading(false);
+    }, (error) => {
+      console.error("Error fetching dashboard metrics: ", error);
+      setIsLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
+
+  const metricCards = [
+    { title: 'My Actionable Queue', value: metrics.myActionableQueue, icon: ListFilter, color: 'text-primary', forRoles: ['Agent', 'CSC Agent', 'Supervisor'] },
+    { title: 'Total Open Tickets', value: metrics.totalOpenTickets, icon: BarChart, color: 'text-accent', forRoles: ['Supervisor', 'Admin', 'Owner'] },
+    { title: 'Tickets Closed Today', value: metrics.ticketsClosedToday, icon: CheckCircle, color: 'text-green-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
+    { title: 'SLA At Risk', value: metrics.slaAtRisk, icon: AlertTriangle, color: 'text-yellow-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
+    { title: 'Overdue Tickets', value: metrics.overdueTickets, icon: Clock, color: 'text-destructive', forRoles: ['Supervisor', 'Admin', 'Owner'] },
+    { title: 'Team Performance', value: 'N/A', icon: Users, color: 'text-blue-500', forRoles: ['Supervisor'] },
+  ];
+
+  const userMetrics = metricCards.filter(metric => user && metric.forRoles.includes(user.role));
 
   return (
     <div className="flex flex-col gap-6">
@@ -50,7 +126,9 @@ export default function DashboardPage() {
               <metric.icon className={`h-5 w-5 ${metric.color}`} />
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-bold">{metric.value}</div>
+              <div className="text-3xl font-bold">
+                {isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : metric.value}
+              </div>
               <p className="text-xs text-muted-foreground pt-1">Current status</p>
             </CardContent>
           </Card>
@@ -62,7 +140,7 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
         )}
-         {userMetrics.length === 0 && user && (
+         {userMetrics.length === 0 && user && !isLoading && (
           <Card className="md:col-span-2 lg:col-span-3 xl:col-span-3 shadow-lg">
             <CardContent className="pt-6">
               <p className="text-muted-foreground text-center">No metrics available for your role or no data to display.</p>
