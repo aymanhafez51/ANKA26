@@ -24,6 +24,9 @@ export default function OverviewPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [totalOpenTickets, setTotalOpenTickets] = useState(0);
   const [totalUnassignedTickets, setTotalUnassignedTickets] = useState(0);
+  
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filteredTickets, setFilteredTickets] = useState<Ticket[]>([]);
 
   useEffect(() => {
     setIsLoading(true);
@@ -83,6 +86,21 @@ export default function OverviewPage() {
 
     return () => unsubscribe();
   }, [toast]);
+  
+  useEffect(() => {
+    const lowercasedQuery = searchQuery.toLowerCase().trim();
+    if (lowercasedQuery === '') {
+        setFilteredTickets(tickets);
+    } else {
+        const results = tickets.filter(ticket =>
+            (ticket.customerPhone?.toLowerCase().includes(lowercasedQuery)) ||
+            (ticket.orderNumber?.toLowerCase().includes(lowercasedQuery)) ||
+            (ticket.id.toLowerCase().includes(lowercasedQuery))
+        );
+        setFilteredTickets(results);
+    }
+  }, [searchQuery, tickets]);
+
 
   const getAssignedToDisplay = (ticket: Ticket): string => {
     if (ticket.assignedToUserId) {
@@ -98,6 +116,7 @@ export default function OverviewPage() {
     return 'Unassigned';
   };
 
+  const showEmptyState = !isLoading && filteredTickets.length === 0;
 
   return (
     <div className="flex flex-col gap-6 py-8">
@@ -108,16 +127,22 @@ export default function OverviewPage() {
         <div className="flex items-center gap-2">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input type="search" placeholder="Search by phone..." className="pl-10 pr-4 h-10 w-full sm:w-64 rounded-md shadow-sm" />
+            <Input 
+              type="search" 
+              placeholder="Search by Phone, Order, or ID..." 
+              className="pl-10 pr-4 h-10 w-full sm:w-64 rounded-md shadow-sm"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
           </div>
           <Button asChild variant="outline">
-            <Link href="/tickets/new">
+            <Link href="/app/tickets/new">
               <TicketPlus className="mr-2 h-4 w-4" />
               Create Ticket
             </Link>
           </Button>
           <Button asChild>
-            <Link href="/tickets/all"> {/* Assuming /tickets/all is the correct path for all tickets view */}
+            <Link href="/app/tickets/all"> {/* Assuming /tickets/all is the correct path for all tickets view */}
               <ListFilter className="mr-2 h-4 w-4" />
               All Tickets
             </Link>
@@ -154,11 +179,11 @@ export default function OverviewPage() {
              <div className="flex justify-center items-center h-60">
               <Loader2 className="h-12 w-12 animate-spin text-primary" />
             </div>
-          ) : !isLoading && tickets.length === 0 ? (
+          ) : showEmptyState ? (
             <div className="flex flex-col items-center justify-center h-60 border-2 border-dashed rounded-md">
               <Info className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-muted-foreground text-lg">No tickets found.</p>
-              <p className="text-muted-foreground text-sm">Newly created tickets will appear here.</p>
+              <p className="text-muted-foreground text-lg">{searchQuery ? 'No Tickets Found' : 'No tickets in the system.'}</p>
+              <p className="text-muted-foreground text-sm">{searchQuery ? `Your search for "${searchQuery}" did not return any results.` : 'Newly created tickets will appear here.'}</p>
             </div>
           ) : (
             <Table>
@@ -175,11 +200,11 @@ export default function OverviewPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {tickets.map((ticket) => (
+                {filteredTickets.map((ticket) => (
                   <TableRow key={ticket.id}>
                     <TableCell>
                       <Button variant="link" asChild className="p-0 h-auto">
-                        <Link href={`/tickets/${ticket.id}`}>
+                        <Link href={`/app/tickets/${ticket.id}`}>
                           <Badge variant="default" className="font-semibold truncate hover:underline cursor-pointer">
                             {ticket.id.substring(0, 8)}...
                           </Badge>
@@ -191,13 +216,18 @@ export default function OverviewPage() {
                     <TableCell className="hidden lg:table-cell">{ticket.category}</TableCell>
                     <TableCell className="hidden lg:table-cell">{ticket.reason}</TableCell>
                     <TableCell>
-                      <Badge 
-                        variant={ticket.status === 'New' || ticket.status === 'Open' ? 'default' : ticket.status === 'Resolved' || ticket.status === 'Closed' ? 'outline' : 'secondary'}
+                       <Badge
+                        variant={
+                          ticket.status === 'Resolved' || ticket.status === 'Closed'
+                            ? 'outline'
+                            : ticket.status === 'On Hold'
+                            ? 'secondary'
+                            : 'default'
+                        }
                         className={
-                            ticket.status === 'New' ? 'bg-blue-500/20 text-blue-700 border-blue-500/50' :
                             ticket.status === 'Open' ? 'bg-primary/10 text-primary border-primary/50' :
-                            ticket.status === 'Pending' || ticket.status === 'On Hold' ? 'bg-yellow-500/20 text-yellow-700 border-yellow-500/50' :
-                            '' // Resolved/Closed use outline default
+                            ticket.status === 'On Hold' ? 'bg-yellow-500/20 text-yellow-700 border-yellow-500/50' :
+                            ''
                         }
                       >
                         {ticket.status}

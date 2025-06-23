@@ -336,7 +336,7 @@ export default function CreateTicketPage() {
         createdByUserId: user.id,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-        status: 'New',
+        status: 'Open',
         priority: 'Medium',
         slaStatus: null,
         history: [],

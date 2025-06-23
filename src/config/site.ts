@@ -44,7 +44,7 @@ export const USER_NAV_LINKS: NavItem[] = [
 ];
 
 export const TICKET_REASONS = ['Login Issue', 'Payment Failed', 'Software Bug', 'How-to Question', 'Service Outage', 'Missing Items'];
-export const TICKET_STATUSES: string[] = ['New', 'Open', 'Pending', 'On Hold', 'Resolved', 'Closed', 'Assigned']; // Added 'Assigned' from image
+export const TICKET_STATUSES: string[] = ['Open', 'On Hold', 'Resolved', 'Closed'];
 export const TICKET_CATEGORIES: string[] = ['Technical', 'Billing', 'General Inquiry'];
 export const TICKET_TYPES: string[] = ['Issue', 'Question', 'Request'];
 export const MOCK_WORKGROUPS = ['Support Team Alpha', 'Billing Crew', 'Tech Ops'];

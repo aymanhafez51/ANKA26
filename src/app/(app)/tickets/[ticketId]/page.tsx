@@ -643,7 +643,7 @@ export default function TicketDetailPage() {
                               <SelectValue placeholder="Select new status..." />
                             </SelectTrigger>
                             <SelectContent>
-                              {TICKET_STATUSES.map(status => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                              {TICKET_STATUSES.filter(status => status !== 'Closed').map(status => <SelectItem key={status} value={status}>{status}</SelectItem>)}
                             </SelectContent>
                           </Select>
                         )}

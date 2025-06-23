@@ -15,9 +15,7 @@ export interface User {
 }
 
 export type TicketStatus =
-  | 'New'
   | 'Open'
-  | 'Pending'
   | 'On Hold'
   | 'Resolved'
   | 'Closed';
