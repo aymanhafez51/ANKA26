@@ -60,6 +60,11 @@ export default function LoginPage() {
 
         if (userDocSnap.exists()) {
           const userDataFromFirestore = userDocSnap.data();
+          
+          if (userDataFromFirestore.status === 'Inactive') {
+            throw new Error('User account is inactive.');
+          }
+
           const appUser: User = {
             id: firebaseUser.uid,
             name: userDataFromFirestore.name,
@@ -89,6 +94,8 @@ export default function LoginPage() {
         errorMessage = 'Invalid email or password.';
       } else if (error.message === 'User profile not found in database.') {
         errorMessage = 'Your user profile is missing. Please contact support.';
+      } else if (error.message === 'User account is inactive.') {
+        errorMessage = 'Your account is inactive. Please contact an administrator.';
       }
       toast({
         title: 'Login Failed',

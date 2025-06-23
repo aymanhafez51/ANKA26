@@ -25,6 +25,7 @@ const editUserFormSchema = z.object({
   workgroup: z.string().optional().nullable(),
   location: z.string().optional().nullable(),
   role: z.enum(ALL_ROLES as [Role, ...Role[]], { required_error: 'Role is required' }),
+  status: z.enum(['Active', 'Inactive'], { required_error: 'Status is required' }),
 });
 
 type EditUserFormValues = z.infer<typeof editUserFormSchema>;
@@ -47,6 +48,7 @@ export default function EditUserPage() {
       workgroup: '',
       location: '',
       role: 'Agent', // Default role
+      status: 'Active',
     },
   });
 
@@ -62,6 +64,7 @@ export default function EditUserPage() {
           form.reset({
             name: userData.name,
             role: userData.role,
+            status: userData.status,
             workgroup: userData.workgroup || '',
             location: userData.location || '',
           });
@@ -72,7 +75,7 @@ export default function EditUserPage() {
             description: 'The user you are trying to edit does not exist.',
             variant: 'destructive',
           });
-          router.push('/admin/users');
+          router.push('/app/admin/users');
         }
       } catch (error) {
         console.error('Error fetching user:', error);
@@ -132,6 +135,7 @@ export default function EditUserPage() {
       await updateDoc(userDocRef, {
         name: data.name,
         role: data.role,
+        status: data.status,
         workgroup: data.workgroup || null, // Store as null if empty
         location: data.location || null, // Store as null if empty
         updatedAt: serverTimestamp(), // Firestore server timestamp for updates
@@ -141,7 +145,7 @@ export default function EditUserPage() {
         title: 'User Updated Successfully',
         description: `User ${data.name}'s details have been updated.`,
       });
-      router.push('/admin/users');
+      router.push('/app/admin/users');
     } catch (error: any) {
       console.error('Update user error:', error);
       toast({
@@ -171,7 +175,7 @@ export default function EditUserPage() {
           {userEmail && <p className="text-sm text-muted-foreground">Email: {userEmail} (cannot be changed)</p>}
         </div>
         <Button variant="outline" asChild>
-          <Link href="/admin/users">
+          <Link href="/app/admin/users">
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back to User List
           </Link>
@@ -212,6 +216,27 @@ export default function EditUserPage() {
                 />
                 {form.formState.errors.role && <p className="text-sm text-destructive mt-1">{form.formState.errors.role.message}</p>}
               </div>
+
+               <div>
+                <Label htmlFor="status">Status</Label>
+                <Controller
+                  name="status"
+                  control={form.control}
+                  render={({ field }) => (
+                    <Select onValueChange={field.onChange} value={field.value} disabled={isLoading}>
+                      <SelectTrigger id="status">
+                        <SelectValue placeholder="Select a status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Active">Active</SelectItem>
+                        <SelectItem value="Inactive">Inactive</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {form.formState.errors.status && <p className="text-sm text-destructive mt-1">{form.formState.errors.status.message}</p>}
+              </div>
+
             </div>
 
             <div className="space-y-4">
