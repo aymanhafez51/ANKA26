@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -10,16 +10,18 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription } from '@/components/ui/card';
 import { triageTicket } from '@/ai/flows/ticket-triage';
 import { useAuth } from '@/contexts/AuthContext';
-import { Loader2, Save, Wand2 } from 'lucide-react';
+import { Loader2, Save, Wand2, History, ExternalLink } from 'lucide-react';
 import { TICKET_REASONS } from '@/config/site';
 import { useToast } from '@/hooks/use-toast';
 import { db, storage } from '@/lib/firebase';
-import { collection, serverTimestamp, doc, setDoc, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { collection, serverTimestamp, doc, setDoc, query, orderBy, onSnapshot, where, getDocs, Timestamp } from 'firebase/firestore';
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import type { Ticket, TicketAttachment } from '@/types';
+import { Badge } from '@/components/ui/badge';
+import Link from 'next/link';
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE_MB = 5;
@@ -56,6 +58,10 @@ export default function CreateTicketPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [attachedFilesClient, setAttachedFilesClient] = useState<File[]>([]);
+  
+  const [previousTickets, setPreviousTickets] = useState<Ticket[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchedPhone, setSearchedPhone] = useState<string | null>(null);
 
   const [categories, setCategories] = useState<string[]>([]);
   const [types, setTypes] = useState<string[]>([]);
@@ -79,6 +85,54 @@ export default function CreateTicketPage() {
       attachments: [],
     },
   });
+
+  const customerPhoneValue = form.watch('customerPhone');
+
+  const fetchPreviousTickets = useCallback(async (phone: string) => {
+    if (!phone || phone.trim().length < 5) {
+      setPreviousTickets([]);
+      setSearchedPhone(null);
+      return;
+    }
+    setIsSearching(true);
+    setSearchedPhone(phone);
+    try {
+      const ticketsRef = collection(db, 'tickets');
+      const q = query(
+        ticketsRef,
+        where('customerPhone', '==', phone),
+        orderBy('createdAt', 'desc')
+      );
+      const querySnapshot = await getDocs(q);
+      const tickets: Ticket[] = [];
+      querySnapshot.forEach((doc) => {
+        const data = doc.data();
+        let createdAtISO = new Date().toISOString(); 
+        if (data.createdAt instanceof Timestamp) {
+          createdAtISO = data.createdAt.toDate().toISOString();
+        }
+        tickets.push({ id: doc.id, ...data, createdAt: createdAtISO } as Ticket);
+      });
+      setPreviousTickets(tickets);
+    } catch (error) {
+      console.error("Error fetching previous tickets:", error);
+      toast({
+        title: "Error",
+        description: "Could not fetch previous tickets.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSearching(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    const debounceTimer = setTimeout(() => {
+      fetchPreviousTickets(customerPhoneValue);
+    }, 500); // 500ms debounce
+
+    return () => clearTimeout(debounceTimer);
+  }, [customerPhoneValue, fetchPreviousTickets]);
   
   useEffect(() => {
     const fetchListItems = (collectionName: string, setter: React.Dispatch<React.SetStateAction<string[]>>) => {
@@ -344,38 +398,86 @@ export default function CreateTicketPage() {
       </div>
 
       <form onSubmit={form.handleSubmit(onSubmit)} id="ticketForm" className="space-y-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <Card>
-            <CardHeader><CardTitle className="text-lg">Customer Information</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <Label htmlFor="customerName">Customer Name</Label>
-                <Input id="customerName" {...form.register('customerName')} />
-                {form.formState.errors.customerName && <p className="text-destructive text-sm mt-1">{form.formState.errors.customerName.message}</p>}
-              </div>
-              <div>
-                <Label htmlFor="customerPhone">Customer Phone</Label>
-                <Input id="customerPhone" {...form.register('customerPhone')} />
-                {form.formState.errors.customerPhone && <p className="text-destructive text-sm mt-1">{form.formState.errors.customerPhone.message}</p>}
-              </div>
-            </CardContent>
-          </Card>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="space-y-6">
+            <Card>
+              <CardHeader><CardTitle className="text-lg">Customer Information</CardTitle></CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <Label htmlFor="customerName">Customer Name</Label>
+                  <Input id="customerName" {...form.register('customerName')} />
+                  {form.formState.errors.customerName && <p className="text-destructive text-sm mt-1">{form.formState.errors.customerName.message}</p>}
+                </div>
+                <div>
+                  <Label htmlFor="customerPhone">Customer Phone</Label>
+                  <Input id="customerPhone" {...form.register('customerPhone')} />
+                  {form.formState.errors.customerPhone && <p className="text-destructive text-sm mt-1">{form.formState.errors.customerPhone.message}</p>}
+                </div>
+              </CardContent>
+            </Card>
 
-          <Card>
-            <CardHeader><CardTitle className="text-lg">Order Details (Optional)</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <Label htmlFor="orderNumber">Order Number</Label>
-                <Input id="orderNumber" {...form.register('orderNumber')} />
-                 {form.formState.errors.orderNumber && <p className="text-destructive text-sm mt-1">{form.formState.errors.orderNumber.message}</p>}
-              </div>
-              <div>
-                <Label htmlFor="articleNumber">Article Number</Label>
-                <Input id="articleNumber" {...form.register('articleNumber')} />
-                {form.formState.errors.articleNumber && <p className="text-destructive text-sm mt-1">{form.formState.errors.articleNumber.message}</p>}
-              </div>
-            </CardContent>
-          </Card>
+            <Card>
+              <CardHeader><CardTitle className="text-lg">Order Details (Optional)</CardTitle></CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <Label htmlFor="orderNumber">Order Number</Label>
+                  <Input id="orderNumber" {...form.register('orderNumber')} />
+                  {form.formState.errors.orderNumber && <p className="text-destructive text-sm mt-1">{form.formState.errors.orderNumber.message}</p>}
+                </div>
+                <div>
+                  <Label htmlFor="articleNumber">Article Number</Label>
+                  <Input id="articleNumber" {...form.register('articleNumber')} />
+                  {form.formState.errors.articleNumber && <p className="text-destructive text-sm mt-1">{form.formState.errors.articleNumber.message}</p>}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+          
+          <div className="space-y-6">
+            <Card>
+                <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                    <History className="h-5 w-5 text-primary" />
+                    Previous Tickets
+                </CardTitle>
+                <CardDescription>Previously logged tickets for this phone number will appear here.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 h-[300px] overflow-y-auto pr-2">
+                    {isSearching ? (
+                        <div className="flex items-center justify-center h-full">
+                            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                        </div>
+                    ) : !searchedPhone ? (
+                        <div className="flex items-center justify-center h-full text-center text-muted-foreground">
+                            <p>Enter a phone number to search for previous tickets.</p>
+                        </div>
+                    ) : previousTickets.length === 0 ? (
+                        <div className="flex items-center justify-center h-full text-center text-muted-foreground">
+                            <p>No previous tickets found for this number.</p>
+                        </div>
+                    ) : (
+                        <ul className="space-y-2">
+                            {previousTickets.map((ticket) => (
+                                <li key={ticket.id} className="flex items-center justify-between gap-2 rounded-md border p-2 hover:bg-muted/50">
+                                    <div className="flex-1 truncate">
+                                        <p className="font-semibold truncate" title={ticket.id}>{ticket.id.substring(0, 8)}...</p>
+                                        <p className="text-sm text-muted-foreground truncate" title={ticket.reason}>{ticket.reason}</p>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <Badge variant="outline">{ticket.status}</Badge>
+                                        <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                            <Link href={`/app/tickets/${ticket.id}`} target="_blank" rel="noopener noreferrer">
+                                                <ExternalLink className="h-4 w-4" />
+                                            </Link>
+                                        </Button>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </CardContent>
+            </Card>
+          </div>
         </div>
 
         <Card>
