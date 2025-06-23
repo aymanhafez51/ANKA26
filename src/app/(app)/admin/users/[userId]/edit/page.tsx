@@ -16,12 +16,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { db } from '@/lib/firebase';
-import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, serverTimestamp, collection, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { ALL_ROLES } from '@/config/site';
 import type { User, Role } from '@/types';
 
 // Placeholder data - in a real app, fetch this from Firestore or config
-const MOCK_WORKGROUPS = ['Support Team Alpha', 'Billing Crew', 'Tech Ops', 'No Workgroup'];
 const MOCK_LOCATIONS = ['New York Office', 'Remote - US', 'London Office', 'Remote - EU'];
 
 const editUserFormSchema = z.object({
@@ -41,6 +40,7 @@ export default function EditUserPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isFetchingUser, setIsFetchingUser] = useState(true);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [workgroups, setWorkgroups] = useState<string[]>([]);
 
   const form = useForm<EditUserFormValues>({
     resolver: zodResolver(editUserFormSchema),
@@ -89,6 +89,25 @@ export default function EditUserPage() {
     };
     fetchUser();
   }, [userId, form, router, toast]);
+
+  useEffect(() => {
+    const workgroupUnsubscribe = onSnapshot(
+      query(collection(db, 'workgroups'), orderBy('name', 'asc')),
+      (snapshot) => {
+        setWorkgroups(snapshot.docs.map((doc) => doc.data().name));
+      },
+      (error) => {
+        console.error('Error fetching workgroups:', error);
+        toast({
+          title: 'Error',
+          description: 'Could not fetch workgroups.',
+          variant: 'destructive',
+        });
+      }
+    );
+
+    return () => workgroupUnsubscribe();
+  }, [toast]);
 
   const onSubmit = async (data: EditUserFormValues) => {
     setIsLoading(true);
@@ -191,9 +210,10 @@ export default function EditUserPage() {
                             <SelectValue placeholder="Select a workgroup" />
                         </SelectTrigger>
                         <SelectContent>
-                            {MOCK_WORKGROUPS.map((group) => (
+                          <SelectItem value="">-- No Workgroup --</SelectItem>
+                          {workgroups.map((group) => (
                             <SelectItem key={group} value={group}>{group}</SelectItem>
-                            ))}
+                          ))}
                         </SelectContent>
                         </Select>
                     )}

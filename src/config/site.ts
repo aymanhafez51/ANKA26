@@ -45,6 +45,3 @@ export const USER_NAV_LINKS: NavItem[] = [
 
 export const TICKET_REASONS = ['Login Issue', 'Payment Failed', 'Software Bug', 'How-to Question', 'Service Outage', 'Missing Items'];
 export const TICKET_STATUSES: string[] = ['New', 'Open', 'Pending', 'On Hold', 'Resolved', 'Closed', 'Assigned']; // Added 'Assigned' from image
-
-// Adding mock workgroups here if they are generally used, or they can be fetched from Firestore
-export const MOCK_WORKGROUPS = ['Delivery & Assembly', 'Technical Support', 'Billing Questions', 'General Inquiry', 'Product Experts', 'Support Team Alpha', 'Billing Crew', 'Tech Ops'];

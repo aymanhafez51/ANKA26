@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { doc, getDoc, updateDoc, arrayUnion, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, arrayUnion, serverTimestamp, Timestamp, collection, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -15,7 +15,7 @@ import { db, storage } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import type { Ticket, TicketAttachment, TicketComment, Role } from '@/types';
-import { TICKET_STATUSES, TICKET_TYPES, TICKET_CATEGORIES, TICKET_REASONS, MOCK_WORKGROUPS as SITE_MOCK_WORKGROUPS } from '@/config/site'; // Assuming MOCK_WORKGROUPS is defined in config/site
+import { TICKET_STATUSES, TICKET_TYPES, TICKET_CATEGORIES, TICKET_REASONS } from '@/config/site';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -70,10 +70,6 @@ const ticketActionsSchema = z.object({
 type TicketActionsFormValues = z.infer<typeof ticketActionsSchema>;
 
 
-// Mock workgroups for now, will be fetched from Firestore later
-const MOCK_WORKGROUPS = SITE_MOCK_WORKGROUPS.length > 0 ? SITE_MOCK_WORKGROUPS : ['Delivery & Assembly', 'Technical Support', 'Billing Questions', 'General Inquiry'];
-
-
 export default function TicketDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -87,6 +83,7 @@ export default function TicketDetailPage() {
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
   const [isSubmittingAttachment, setIsSubmittingAttachment] = useState(false);
   const [attachedFilesClient, setAttachedFilesClient] = useState<File[]>([]);
+  const [workgroups, setWorkgroups] = useState<string[]>([]);
 
   const attachmentForm = useForm<AddAttachmentFormValues>({
     resolver: zodResolver(addAttachmentSchema),
@@ -144,6 +141,25 @@ export default function TicketDetailPage() {
   useEffect(() => {
     fetchTicket();
   }, [fetchTicket]);
+
+  useEffect(() => {
+    const workgroupUnsubscribe = onSnapshot(
+      query(collection(db, 'workgroups'), orderBy('name', 'asc')),
+      (snapshot) => {
+        setWorkgroups(snapshot.docs.map((doc) => doc.data().name));
+      },
+      (error) => {
+        console.error('Error fetching workgroups:', error);
+        toast({
+          title: 'Error',
+          description: 'Could not fetch workgroups.',
+          variant: 'destructive',
+        });
+      }
+    );
+
+    return () => workgroupUnsubscribe();
+  }, [toast]);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files) {
@@ -305,7 +321,7 @@ export default function TicketDetailPage() {
       updates.assignedToWorkgroupId = data.assignedToWorkgroupId; // Can be null
       updates.assignedToUserId = null; // Clear user assignment if group is changed
       const oldWorkgroup = ticket.assignedToWorkgroupId || 'None';
-      const newWorkgroup = data.assignedToWorkgroupId ? MOCK_WORKGROUPS.find(wg => wg === data.assignedToWorkgroupId) || data.assignedToWorkgroupId : 'None';
+      const newWorkgroup = data.assignedToWorkgroupId || 'None';
       historyEntries.push({
         id: (Date.now()+2).toString(),
         userId: user.id,
@@ -508,7 +524,7 @@ export default function TicketDetailPage() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="none">-- Unassign --</SelectItem>
-                          {MOCK_WORKGROUPS.map(wg => <SelectItem key={wg} value={wg}>{wg}</SelectItem>)}
+                          {workgroups.map(wg => <SelectItem key={wg} value={wg}>{wg}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     )}
@@ -592,4 +608,3 @@ export default function TicketDetailPage() {
     </div>
   );
 }
-

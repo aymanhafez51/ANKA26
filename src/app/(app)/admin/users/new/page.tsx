@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -17,12 +17,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { useToast } from '@/hooks/use-toast';
 import { auth, db } from '@/lib/firebase';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp, collection, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { ALL_ROLES } from '@/config/site'; // Assuming ROLES are defined here
 import type { User, Role } from '@/types';
 
 // Placeholder data - in a real app, fetch this from Firestore or config
-const MOCK_WORKGROUPS = ['Support Team Alpha', 'Billing Crew', 'Tech Ops', 'No Workgroup'];
 const MOCK_LOCATIONS = ['New York Office', 'Remote - US', 'London Office', 'Remote - EU'];
 
 const newUserFormSchema = z.object({
@@ -44,6 +43,7 @@ export default function NewUserPage() {
   const router = useRouter();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
+  const [workgroups, setWorkgroups] = useState<string[]>([]);
 
   const form = useForm<NewUserFormValues>({
     resolver: zodResolver(newUserFormSchema),
@@ -57,6 +57,25 @@ export default function NewUserPage() {
       confirmPassword: '',
     },
   });
+
+  useEffect(() => {
+    const workgroupUnsubscribe = onSnapshot(
+      query(collection(db, 'workgroups'), orderBy('name', 'asc')),
+      (snapshot) => {
+        setWorkgroups(snapshot.docs.map((doc) => doc.data().name));
+      },
+      (error) => {
+        console.error('Error fetching workgroups:', error);
+        toast({
+          title: 'Error',
+          description: 'Could not fetch workgroups.',
+          variant: 'destructive',
+        });
+      }
+    );
+
+    return () => workgroupUnsubscribe();
+  }, [toast]);
 
   const onSubmit = async (data: NewUserFormValues) => {
     setIsLoading(true);
@@ -146,7 +165,8 @@ export default function NewUserPage() {
                         <SelectValue placeholder="Select a workgroup" />
                       </SelectTrigger>
                       <SelectContent>
-                        {MOCK_WORKGROUPS.map((group) => (
+                        <SelectItem value="">-- No Workgroup --</SelectItem>
+                        {workgroups.map((group) => (
                           <SelectItem key={group} value={group}>{group}</SelectItem>
                         ))}
                       </SelectContent>
