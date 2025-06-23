@@ -250,10 +250,11 @@ export default function TicketDetailPage() {
         await updateDoc(ticketDocRef, {
           attachments: arrayUnion(...uploadedAttachments),
           history: arrayUnion({
+            id: crypto.randomUUID(),
             userId: user.id,
             userName: user.name,
             comment: `Attached file(s): ${historyEntryContent.join(', ')}`,
-            createdAt: serverTimestamp(),
+            createdAt: new Date().toISOString(),
             isInternal: false, // Or true if attachments are considered internal updates
             type: 'attachment_added',
           }),
@@ -284,7 +285,7 @@ export default function TicketDetailPage() {
 
     setIsSubmittingAction(true);
     const ticketDocRef = doc(db, 'tickets', ticket.id);
-    const updates: Partial<Ticket> = { updatedAt: serverTimestamp() };
+    const updates: Partial<Ticket> & { updatedAt: any, history?: any } = { updatedAt: serverTimestamp() };
     const historyEntries: TicketComment[] = [];
     let actionDescription = "Ticket updated: ";
     const changesMade: string[] = [];
@@ -292,11 +293,11 @@ export default function TicketDetailPage() {
 
     if (data.comment && data.comment.trim() !== '') {
       historyEntries.push({
-        id: Date.now().toString(), // Temporary ID for this entry
+        id: crypto.randomUUID(),
         userId: user.id,
-        userName: user.name, // In a real app, fetch/store this properly
+        userName: user.name,
         comment: data.comment.trim(),
-        createdAt: serverTimestamp() as any, // Will be converted by Firestore
+        createdAt: new Date().toISOString(),
         isInternal: false, // Or based on a checkbox
         type: 'comment',
       });
@@ -306,11 +307,11 @@ export default function TicketDetailPage() {
     if (data.newStatus && data.newStatus !== ticket.status) {
       updates.status = data.newStatus as Ticket['status'];
       historyEntries.push({
-        id: (Date.now()+1).toString(),
+        id: crypto.randomUUID(),
         userId: user.id,
         userName: user.name,
         comment: `Status changed from ${ticket.status} to ${data.newStatus}.`,
-        createdAt: serverTimestamp() as any,
+        createdAt: new Date().toISOString(),
         isInternal: true,
         type: 'status_change',
       });
@@ -323,11 +324,11 @@ export default function TicketDetailPage() {
       const oldWorkgroup = ticket.assignedToWorkgroupId || 'None';
       const newWorkgroup = data.assignedToWorkgroupId || 'None';
       historyEntries.push({
-        id: (Date.now()+2).toString(),
+        id: crypto.randomUUID(),
         userId: user.id,
         userName: user.name,
         comment: `Workgroup changed from ${oldWorkgroup} to ${newWorkgroup}. User assignment cleared.`,
-        createdAt: serverTimestamp() as any,
+        createdAt: new Date().toISOString(),
         isInternal: true,
         type: 'assignment_change',
       });
@@ -336,7 +337,7 @@ export default function TicketDetailPage() {
 
     try {
       if (historyEntries.length > 0) {
-        updates.history = arrayUnion(...historyEntries) as any;
+        updates.history = arrayUnion(...historyEntries);
       }
       await updateDoc(ticketDocRef, updates);
 
@@ -408,26 +409,32 @@ export default function TicketDetailPage() {
         {/* Left Column */}
         <div className="lg:col-span-2 space-y-6">
           <Card className="shadow-lg">
-            <CardHeader><CardTitle className="text-xl">Ticket Information</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-xl">Customer &amp; Order Information</CardTitle></CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-sm">
               <div><strong className="text-muted-foreground">Customer:</strong> {ticket.customerName}</div>
               <div><strong className="text-muted-foreground">Phone:</strong> {ticket.customerPhone}</div>
-              <div><strong className="text-muted-foreground">Category:</strong> {ticket.category}</div>
-              <div><strong className="text-muted-foreground">Type:</strong> {ticket.type}</div>
-              <div><strong className="text-muted-foreground">Reason:</strong> {ticket.reason}</div>
-              <div><strong className="text-muted-foreground">Status:</strong> <Badge variant={ticket.status === "Resolved" || ticket.status === "Closed" ? "outline" : "default"}>{ticket.status}</Badge></div>
               <div><strong className="text-muted-foreground">Order #:</strong> {ticket.orderNumber || 'N/A'}</div>
               <div><strong className="text-muted-foreground">Article #:</strong> {ticket.articleNumber || 'N/A'}</div>
-              <div><strong className="text-muted-foreground">Assigned To:</strong> {ticket.assignedToUserId || 'N/A'}</div>
-              <div><strong className="text-muted-foreground">Current Workgroup:</strong> {ticket.assignedToWorkgroupId || 'N/A'}</div>
-              <div><strong className="text-muted-foreground">SLA Due Date:</strong> {displayDate(ticket.slaDueDate)}</div>
-              <div>
-                <strong className="text-muted-foreground">SLA Status:</strong>
-                {ticket.slaStatus ? <Badge variant={getSlaBadgeVariant(ticket.slaStatus)}>{ticket.slaStatus}</Badge> : 'N/A'}
-              </div>
-               <div><strong className="text-muted-foreground">Service/Product:</strong> {ticket.serviceProduct || 'N/A'}</div>
-               <div><strong className="text-muted-foreground">Source:</strong> {ticket.source || 'N/A'}</div>
-               <div className="md:col-span-2"><strong className="text-muted-foreground">Address:</strong> {ticket.address || 'N/A'}</div>
+              <div className="md:col-span-2"><strong className="text-muted-foreground">Address:</strong> {ticket.address || 'N/A'}</div>
+            </CardContent>
+          </Card>
+
+          <Card className="shadow-lg">
+            <CardHeader><CardTitle className="text-xl">Ticket Details</CardTitle></CardHeader>
+            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-sm">
+                <div><strong className="text-muted-foreground">Category:</strong> {ticket.category}</div>
+                <div><strong className="text-muted-foreground">Type:</strong> {ticket.type}</div>
+                <div><strong className="text-muted-foreground">Reason:</strong> {ticket.reason}</div>
+                <div><strong className="text-muted-foreground">Status:</strong> <Badge variant={ticket.status === "Resolved" || ticket.status === "Closed" ? "outline" : "default"}>{ticket.status}</Badge></div>
+                <div><strong className="text-muted-foreground">Assigned To:</strong> {ticket.assignedToUserId || 'N/A'}</div>
+                <div><strong className="text-muted-foreground">Current Workgroup:</strong> {ticket.assignedToWorkgroupId || 'N/A'}</div>
+                <div><strong className="text-muted-foreground">SLA Due Date:</strong> {displayDate(ticket.slaDueDate)}</div>
+                <div>
+                    <strong className="text-muted-foreground">SLA Status:</strong>
+                    {ticket.slaStatus ? <Badge variant={getSlaBadgeVariant(ticket.slaStatus)}>{ticket.slaStatus}</Badge> : 'N/A'}
+                </div>
+                <div><strong className="text-muted-foreground">Service/Product:</strong> {ticket.serviceProduct || 'N/A'}</div>
+                <div><strong className="text-muted-foreground">Source:</strong> {ticket.source || 'N/A'}</div>
             </CardContent>
           </Card>
 
@@ -465,8 +472,11 @@ export default function TicketDetailPage() {
               )}
             </CardContent>
           </Card>
+        </div>
 
-          <Card className="shadow-lg">
+        {/* Right Column */}
+        <div className="lg:col-span-1 space-y-6">
+           <Card className="shadow-lg">
             <CardHeader><CardTitle className="text-xl flex items-center"><MessageSquare className="mr-2 h-5 w-5 text-primary"/> Ticket History</CardTitle></CardHeader>
             <CardContent>
               <ScrollArea className="h-[300px] pr-4">
@@ -499,15 +509,14 @@ export default function TicketDetailPage() {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-muted-foreground text-sm">No history for this ticket.</p>
+                  <div className="h-full flex items-center justify-center border-2 border-dashed rounded-md">
+                    <p className="text-muted-foreground text-center">No history events for this ticket yet.</p>
+                  </div>
                 )}
               </ScrollArea>
             </CardContent>
           </Card>
-        </div>
 
-        {/* Right Column */}
-        <div className="lg:col-span-1 space-y-6">
           <Card className="shadow-lg sticky top-20"> {/* Sticky for actions */}
             <CardHeader><CardTitle className="text-xl flex items-center"><Settings2 className="mr-2 h-5 w-5 text-primary"/> Actions</CardTitle></CardHeader>
             <CardContent>
