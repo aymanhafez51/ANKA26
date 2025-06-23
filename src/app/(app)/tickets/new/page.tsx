@@ -17,7 +17,7 @@ import { Loader2, Save, Wand2, History, ExternalLink } from 'lucide-react';
 import { TICKET_REASONS } from '@/config/site';
 import { useToast } from '@/hooks/use-toast';
 import { db, storage } from '@/lib/firebase';
-import { collection, serverTimestamp, doc, setDoc, query, orderBy, onSnapshot, where, getDocs, Timestamp } from 'firebase/firestore';
+import { collection, serverTimestamp, doc, setDoc, query, orderBy, onSnapshot, where, getDocs, Timestamp, runTransaction } from 'firebase/firestore';
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import type { Ticket, TicketAttachment } from '@/types';
 import { Badge } from '@/components/ui/badge';
@@ -252,31 +252,44 @@ export default function CreateTicketPage() {
       return;
     }
     setIsSubmitting(true);
-
-    const ticketDocRef = doc(collection(db, 'tickets')); 
-    const ticketId = ticketDocRef.id;
+    let newTicketId: string | null = null;
 
     try {
+      // Step 1: Generate the new sequential ticket ID using a transaction
+      await runTransaction(db, async (transaction) => {
+        const counterRef = doc(db, 'counters', 'ticketCounter');
+        const counterDoc = await transaction.get(counterRef);
+
+        let newTicketNumber = 1;
+        if (counterDoc.exists()) {
+          newTicketNumber = counterDoc.data().currentNumber + 1;
+        }
+        
+        transaction.set(counterRef, { currentNumber: newTicketNumber }, { merge: true });
+        newTicketId = `Ticket-${newTicketNumber}`;
+      });
+
+      if (!newTicketId) {
+        throw new Error("Failed to generate a new ticket ID.");
+      }
+      
+      const finalTicketId = newTicketId;
+
+      // Step 2: Upload attachments with the new ticket ID
       const uploadedAttachments: TicketAttachment[] = [];
       const filesToUpload = data.attachments || []; 
 
       const uploadPromises = filesToUpload.map(file => {
-        const filePath = `ticket-attachments/${ticketId}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
+        const filePath = `ticket-attachments/${finalTicketId}/${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
         const fileStorageRef = storageRef(storage, filePath); 
         
         return new Promise<TicketAttachment>((resolve, reject) => {
             const uploadTask = uploadBytesResumable(fileStorageRef, file);
-
             uploadTask.on(
-                'state_changed',
-                null,
+                'state_changed', null,
                 (error) => { 
                     console.error(`Upload failed for ${file.name}:`, error);
-                    toast({
-                        title: 'Upload Failed',
-                        description: `Could not upload ${file.name}.`,
-                        variant: 'destructive',
-                    });
+                    toast({ title: 'Upload Failed', description: `Could not upload ${file.name}.`, variant: 'destructive' });
                     reject(error); 
                 },
                 async () => { 
@@ -305,6 +318,8 @@ export default function CreateTicketPage() {
         uploadedAttachments.push(...settledAttachments);
       }
 
+      // Step 3: Create the new ticket document with the sequential ID
+      const ticketDocRef = doc(db, 'tickets', finalTicketId);
       const ticketData: Omit<Ticket, 'id'> = {
         customerName: data.customerName,
         customerPhone: data.customerPhone,
@@ -331,7 +346,7 @@ export default function CreateTicketPage() {
 
       toast({
         title: 'Ticket Created Successfully!',
-        description: `Ticket for ${data.customerName} (ID: ${ticketId.substring(0,8)}...) has been registered.`,
+        description: `Ticket for ${data.customerName} (ID: ${finalTicketId}) has been registered.`,
       });
       form.reset();
       setAttachedFilesClient([]);
@@ -581,7 +596,7 @@ export default function CreateTicketPage() {
                                 <li key={ticket.id} className="flex flex-col gap-2 rounded-md border p-3 hover:bg-muted/50">
                                     <div className="flex items-start justify-between">
                                         <div>
-                                            <p className="font-semibold text-sm">ID: {ticket.id.substring(0, 8)}...</p>
+                                            <p className="font-semibold text-sm">ID: {ticket.id}</p>
                                             <p className="text-xs text-muted-foreground">{format(new Date(ticket.createdAt), 'MMM dd, yyyy')}</p>
                                         </div>
                                         <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" asChild>
@@ -620,3 +635,5 @@ export default function CreateTicketPage() {
     </div>
   );
 }
+
+    
