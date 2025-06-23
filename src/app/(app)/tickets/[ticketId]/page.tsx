@@ -14,7 +14,7 @@ import { format } from 'date-fns';
 import { db, storage } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import type { Ticket, TicketAttachment, TicketComment, Role, CustomerSatisfactionStatus } from '@/types';
+import type { Ticket, TicketAttachment, TicketComment, Role, CustomerSatisfactionStatus, TicketStatus } from '@/types';
 import { TICKET_STATUSES, TICKET_TYPES, TICKET_CATEGORIES, TICKET_REASONS } from '@/config/site';
 
 import { Button } from '@/components/ui/button';
@@ -384,7 +384,7 @@ export default function TicketDetailPage() {
     setIsSubmittingResolution(true);
     const ticketDocRef = doc(db, 'tickets', ticketId);
 
-    const updates = {
+    const updates:any = {
       status: 'Closed' as TicketStatus,
       customerSatisfaction: data.customerSatisfaction,
       closerFeedback: data.closerFeedback || '',
@@ -633,7 +633,7 @@ export default function TicketDetailPage() {
                       />
                     </div>
                     <div>
-                      <Label htmlFor="newStatus">Update Status</Label>
+                      <Label htmlFor="newStatus">Update Ticket</Label>
                       <Controller
                         name="newStatus"
                         control={actionsForm.control}
