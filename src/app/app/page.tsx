@@ -109,7 +109,7 @@ export default function DashboardPage() {
             {user ? `Welcome back, ${user.name}!` : 'Welcome!'} Here's an overview of your support operations.
           </p>
         </div>
-        {user && (user.role === 'Agent' || user.role === 'CSC Agent' || user.role === 'Supervisor' || user.role === 'Admin') && (
+        {user && (user.role === 'CSC Agent' || user.role === 'Supervisor') && (
           <Button asChild size="lg">
             <Link href="/app/tickets/new">
               <TicketPlus className="mr-2 h-5 w-5" /> Create New Ticket

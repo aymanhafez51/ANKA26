@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription } from '@/components/ui/card';
 import { triageTicket } from '@/ai/flows/ticket-triage';
 import { useAuth } from '@/contexts/AuthContext';
-import { Loader2, Save, Wand2, History, ExternalLink } from 'lucide-react';
+import { Loader2, Save, Wand2, History, ExternalLink, ShieldAlert } from 'lucide-react';
 import { TICKET_REASONS } from '@/config/site';
 import { useToast } from '@/hooks/use-toast';
 import { db, storage } from '@/lib/firebase';
@@ -23,6 +23,7 @@ import type { Ticket, TicketAttachment } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
 import { format } from 'date-fns';
+import { Switch } from '@/components/ui/switch';
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE_MB = 5;
@@ -49,6 +50,7 @@ const ticketFormSchema = z.object({
   serviceProduct: z.string().min(1, 'Service/Product is required'),
   address: z.string().optional(),
   attachments: z.array(fileSchema).max(MAX_FILES, `You can upload a maximum of ${MAX_FILES} files.`).optional(),
+  assignToMe: z.boolean().optional(),
 });
 
 type TicketFormValues = z.infer<typeof ticketFormSchema>;
@@ -84,6 +86,7 @@ export default function CreateTicketPage() {
       serviceProduct: '',
       address: '',
       attachments: [],
+      assignToMe: false,
     },
   });
 
@@ -337,8 +340,9 @@ export default function CreateTicketPage() {
         priority: 'Medium',
         slaStatus: null,
         history: [],
-        assignedToUserId: null,
-        assignedToUserName: null,
+        assignedToUserId: data.assignToMe ? user.id : null,
+        assignedToUserName: data.assignToMe ? user.name : null,
+        assignedToWorkgroupId: null,
       };
 
       await setDoc(ticketDocRef, ticketData);
@@ -371,6 +375,17 @@ export default function CreateTicketPage() {
       </div>
     );
   }
+
+  if (!isUserLoading && user && !['CSC Agent', 'Supervisor'].includes(user.role)) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[calc(100vh-10rem)]">
+        <ShieldAlert className="h-16 w-16 text-destructive mb-4" />
+        <h2 className="text-2xl font-semibold mb-2">Access Denied</h2>
+        <p className="text-muted-foreground">You do not have permission to create tickets.</p>
+      </div>
+    );
+  }
+  
   if (!user && !isUserLoading) {
      return (
       <div className="flex justify-center items-center h-screen">
@@ -378,6 +393,7 @@ export default function CreateTicketPage() {
       </div>
     );
   }
+
 
   return (
     <div className="py-8 space-y-6">
@@ -529,6 +545,28 @@ export default function CreateTicketPage() {
             </Card>
 
             <Card>
+                <CardHeader>
+                    <CardTitle className="text-lg">Assignment</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <div className="flex items-center space-x-2">
+                        <Controller
+                            name="assignToMe"
+                            control={form.control}
+                            render={({ field }) => (
+                                <Switch
+                                    id="assignToMe"
+                                    checked={field.value ?? false}
+                                    onCheckedChange={field.onChange}
+                                />
+                            )}
+                        />
+                        <Label htmlFor="assignToMe">Assign this ticket to me upon creation</Label>
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card>
               <CardHeader><CardTitle className="text-lg">Attachments (Optional)</CardTitle></CardHeader>
               <CardContent>
                 <div>
@@ -568,7 +606,7 @@ export default function CreateTicketPage() {
           </div>
 
           <div className="lg:col-span-1 space-y-6">
-            <Card className="max-h-[540px] overflow-y-auto">
+            <Card className="max-h-[840px] overflow-y-auto">
                 <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
                     <History className="h-5 w-5 text-primary" />

@@ -11,7 +11,7 @@ export const SUPERVISOR_ROLES: Role[] = ['Supervisor', 'Admin', 'Owner'];
 export const NAV_LINKS: NavItem[] = [
   { label: 'Dashboard', href: '/app', icon: LayoutDashboard, roles: ALL_ROLES },
   { label: 'Overview', href: '/app/overview', icon: Home, roles: ALL_ROLES },
-  { label: 'Create Ticket', href: '/app/tickets/new', icon: TicketPlus, roles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
+  { label: 'Create Ticket', href: '/app/tickets/new', icon: TicketPlus, roles: ['CSC Agent', 'Supervisor'] },
   {
     label: 'Tickets',
     href: '/app/tickets',
