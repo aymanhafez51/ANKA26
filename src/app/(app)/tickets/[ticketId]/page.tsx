@@ -14,7 +14,7 @@ import { format } from 'date-fns';
 import { db, storage } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import type { Ticket, TicketAttachment, TicketComment, Role } from '@/types';
+import type { Ticket, TicketAttachment, TicketComment, Role, CustomerSatisfactionStatus } from '@/types';
 import { TICKET_STATUSES, TICKET_TYPES, TICKET_CATEGORIES, TICKET_REASONS } from '@/config/site';
 
 import { Button } from '@/components/ui/button';
@@ -43,7 +43,8 @@ import {
   Clock,
   Settings2,
   Edit3,
-  Trash2
+  Trash2,
+  Star
 } from 'lucide-react';
 
 const MAX_FILES_PER_UPLOAD = 3;
@@ -65,9 +66,16 @@ const ticketActionsSchema = z.object({
   comment: z.string().optional(),
   newStatus: z.string().optional(),
   assignedToWorkgroupId: z.string().optional().nullable(),
-  // Add other potential actions like changing priority, type, category, reason here if needed
 });
 type TicketActionsFormValues = z.infer<typeof ticketActionsSchema>;
+
+const resolutionFeedbackSchema = z.object({
+  customerSatisfaction: z.enum(['Satisfied', 'Not Satisfied', 'Not Reachable'], {
+    required_error: "Customer satisfaction status is required to close the ticket."
+  }),
+  closerFeedback: z.string().optional(),
+});
+type ResolutionFeedbackFormValues = z.infer<typeof resolutionFeedbackSchema>;
 
 
 export default function TicketDetailPage() {
@@ -82,8 +90,11 @@ export default function TicketDetailPage() {
   const [isLoadingTicket, setIsLoadingTicket] = useState(true);
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
   const [isSubmittingAttachment, setIsSubmittingAttachment] = useState(false);
+  const [isSubmittingResolution, setIsSubmittingResolution] = useState(false);
   const [attachedFilesClient, setAttachedFilesClient] = useState<File[]>([]);
   const [workgroups, setWorkgroups] = useState<string[]>([]);
+
+  const canCloseTicket = user && ['Admin', 'Supervisor', 'CSC Agent'].includes(user.role);
 
   const attachmentForm = useForm<AddAttachmentFormValues>({
     resolver: zodResolver(addAttachmentSchema),
@@ -98,12 +109,20 @@ export default function TicketDetailPage() {
       assignedToWorkgroupId: '',
     },
   });
+  
+  const resolutionForm = useForm<ResolutionFeedbackFormValues>({
+    resolver: zodResolver(resolutionFeedbackSchema),
+    defaultValues: {
+      customerSatisfaction: undefined,
+      closerFeedback: '',
+    },
+  });
 
   const fetchTicket = useCallback(async () => {
     if (!ticketId) {
       setIsLoadingTicket(false);
       toast({ title: 'Error', description: 'Ticket ID is missing.', variant: 'destructive' });
-      router.push('/app/overview'); // Or some error page
+      router.push('/app/overview');
       return;
     }
     setIsLoadingTicket(true);
@@ -122,7 +141,7 @@ export default function TicketDetailPage() {
           closedAt: data.closedAt ? (data.closedAt as any instanceof Timestamp ? (data.closedAt as any).toDate().toISOString() : data.closedAt) : null,
           slaDueDate: data.slaDueDate ? (data.slaDueDate as any instanceof Timestamp ? (data.slaDueDate as any).toDate().toISOString() : data.slaDueDate) : null,
         });
-        actionsForm.reset({ // Set initial values for actions form
+        actionsForm.reset({
           newStatus: data.status || '',
           assignedToWorkgroupId: data.assignedToWorkgroupId || '',
         });
@@ -185,7 +204,7 @@ export default function TicketDetailPage() {
         setAttachedFilesClient(combined);
         attachmentForm.setValue('newAttachments', combined, { shouldValidate: true });
       }
-      event.target.value = ''; // Reset file input
+      event.target.value = '';
     }
   };
   
@@ -220,7 +239,7 @@ export default function TicketDetailPage() {
         await new Promise<void>((resolve, reject) => {
           uploadTask.on(
             'state_changed',
-            (snapshot) => { /* Progress can be handled here */ },
+            (snapshot) => {},
             (error) => {
               console.error(`Upload failed for ${file.name}:`, error);
               toast({ title: 'Upload Failed', description: `Could not upload ${file.name}. Error: ${error.code}`, variant: 'destructive' });
@@ -255,7 +274,7 @@ export default function TicketDetailPage() {
             userName: user.name,
             comment: `Attached file(s): ${historyEntryContent.join(', ')}`,
             createdAt: new Date().toISOString(),
-            isInternal: false, // Or true if attachments are considered internal updates
+            isInternal: false,
             type: 'attachment_added',
           }),
           updatedAt: serverTimestamp(),
@@ -263,7 +282,7 @@ export default function TicketDetailPage() {
         toast({ title: 'Attachments Added', description: 'New attachments have been added to the ticket.' });
         attachmentForm.reset();
         setAttachedFilesClient([]);
-        fetchTicket(); // Refresh ticket data
+        fetchTicket();
       }
     } catch (error) {
       console.error('Error adding attachments:', error);
@@ -285,7 +304,7 @@ export default function TicketDetailPage() {
 
     setIsSubmittingAction(true);
     const ticketDocRef = doc(db, 'tickets', ticket.id);
-    const updates: Partial<Ticket> & { updatedAt: any, history?: any } = { updatedAt: serverTimestamp() };
+    const updates: { [key: string]: any } = { updatedAt: serverTimestamp() };
     const historyEntries: TicketComment[] = [];
     let actionDescription = "Ticket updated: ";
     const changesMade: string[] = [];
@@ -298,7 +317,7 @@ export default function TicketDetailPage() {
         userName: user.name,
         comment: data.comment.trim(),
         createdAt: new Date().toISOString(),
-        isInternal: false, // Or based on a checkbox
+        isInternal: false,
         type: 'comment',
       });
       changesMade.push('comment added');
@@ -306,6 +325,9 @@ export default function TicketDetailPage() {
 
     if (data.newStatus && data.newStatus !== ticket.status) {
       updates.status = data.newStatus as Ticket['status'];
+      if(data.newStatus === 'Resolved') {
+        updates.resolvedAt = serverTimestamp();
+      }
       historyEntries.push({
         id: crypto.randomUUID(),
         userId: user.id,
@@ -319,8 +341,8 @@ export default function TicketDetailPage() {
     }
     
     if (data.assignedToWorkgroupId !== undefined && data.assignedToWorkgroupId !== (ticket.assignedToWorkgroupId || null) ) {
-      updates.assignedToWorkgroupId = data.assignedToWorkgroupId; // Can be null
-      updates.assignedToUserId = null; // Clear user assignment if group is changed
+      updates.assignedToWorkgroupId = data.assignedToWorkgroupId;
+      updates.assignedToUserId = null;
       const oldWorkgroup = ticket.assignedToWorkgroupId || 'None';
       const newWorkgroup = data.assignedToWorkgroupId || 'None';
       historyEntries.push({
@@ -339,13 +361,13 @@ export default function TicketDetailPage() {
       if (historyEntries.length > 0) {
         updates.history = arrayUnion(...historyEntries);
       }
-      if(Object.keys(updates).length > 1) { // more than just updatedAt
+      if(Object.keys(updates).length > 1) {
         await updateDoc(ticketDocRef, updates);
         toast({ title: 'Ticket Updated', description: `${actionDescription} ${changesMade.join(', ')}.` });
       }
 
       actionsForm.reset({ comment: '', newStatus: updates.status || ticket.status, assignedToWorkgroupId: updates.assignedToWorkgroupId === null ? '' : (updates.assignedToWorkgroupId || ticket.assignedToWorkgroupId) });
-      fetchTicket(); // Refresh ticket data
+      fetchTicket();
     } catch (error) {
       console.error('Error updating ticket:', error);
       toast({ title: 'Update Failed', description: 'Could not update ticket. Please try again.', variant: 'destructive' });
@@ -354,10 +376,47 @@ export default function TicketDetailPage() {
     }
   };
 
+  const onResolutionSubmit = async (data: ResolutionFeedbackFormValues) => {
+    if (!user || !ticket || !canCloseTicket) {
+      toast({ title: 'Error', description: 'User or ticket data not available, or permission denied.', variant: 'destructive' });
+      return;
+    }
+    setIsSubmittingResolution(true);
+    const ticketDocRef = doc(db, 'tickets', ticketId);
+
+    const updates = {
+      status: 'Closed' as TicketStatus,
+      customerSatisfaction: data.customerSatisfaction,
+      closerFeedback: data.closerFeedback || '',
+      closedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      history: arrayUnion({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        userName: user.name,
+        comment: `Ticket closed. Satisfaction: ${data.customerSatisfaction}. Feedback: ${data.closerFeedback || 'N/A'}`,
+        createdAt: new Date().toISOString(),
+        isInternal: true,
+        type: 'status_change' as const,
+      }),
+    };
+
+    try {
+      await updateDoc(ticketDocRef, updates);
+      toast({ title: 'Ticket Closed', description: 'Feedback has been saved and the ticket is now closed.' });
+      fetchTicket();
+    } catch (error) {
+      console.error('Error closing ticket:', error);
+      toast({ title: 'Update Failed', description: 'Could not close the ticket.', variant: 'destructive' });
+    } finally {
+      setIsSubmittingResolution(false);
+    }
+  };
+
   const getSlaBadgeVariant = (slaStatus: Ticket['slaStatus']): 'default' | 'destructive' | 'secondary' | 'outline' => {
     if (slaStatus === 'Breached') return 'destructive';
-    if (slaStatus === 'At Risk') return 'secondary'; // Yellow-ish, using secondary for now
-    if (slaStatus === 'Met' || slaStatus === 'On Track') return 'default'; // Green-ish, using default
+    if (slaStatus === 'At Risk') return 'secondary';
+    if (slaStatus === 'Met' || slaStatus === 'On Track') return 'default';
     return 'outline';
   };
 
@@ -437,6 +496,12 @@ export default function TicketDetailPage() {
                 </div>
                 <div><strong className="text-muted-foreground">Service/Product:</strong> {ticket.serviceProduct || 'N/A'}</div>
                 <div><strong className="text-muted-foreground">Source:</strong> {ticket.source || 'N/A'}</div>
+                {ticket.customerSatisfaction && (
+                  <div className="md:col-span-2"><strong className="text-muted-foreground">Customer Satisfaction:</strong> {ticket.customerSatisfaction}</div>
+                )}
+                 {ticket.closerFeedback && (
+                  <div className="md:col-span-2"><strong className="text-muted-foreground">Closer Feedback:</strong> {ticket.closerFeedback}</div>
+                )}
             </CardContent>
           </Card>
 
@@ -478,61 +543,127 @@ export default function TicketDetailPage() {
 
         {/* Right Column */}
         <div className="lg:col-span-1 space-y-6">
-          <Card className="shadow-lg sticky top-20"> {/* Sticky for actions */}
-            <CardHeader><CardTitle className="text-xl flex items-center"><Settings2 className="mr-2 h-5 w-5 text-primary"/> Actions</CardTitle></CardHeader>
-            <CardContent>
-              <form onSubmit={actionsForm.handleSubmit(onActionSubmit)} className="space-y-4">
-                <div>
-                  <Label htmlFor="assignedToWorkgroupId">Assign Workgroup</Label>
-                  <Controller
-                    name="assignedToWorkgroupId"
-                    control={actionsForm.control}
-                    render={({ field }) => (
-                      <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'}>
-                        <SelectTrigger id="assignedToWorkgroupId">
-                          <SelectValue placeholder="Select workgroup..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">-- Unassign --</SelectItem>
-                          {workgroups.map(wg => <SelectItem key={wg} value={wg}>{wg}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+          
+          {ticket.status === 'Resolved' ? (
+              <Card className="shadow-lg sticky top-20">
+                <CardHeader>
+                  <CardTitle className="text-xl flex items-center"><Star className="mr-2 h-5 w-5 text-primary"/> Resolution Feedback</CardTitle>
+                  <CardDescription>Provide feedback and satisfaction to close the ticket.</CardDescription>
+                </CardHeader>
+                <form onSubmit={resolutionForm.handleSubmit(onResolutionSubmit)} id="resolutionForm">
+                  <CardContent className="space-y-4">
+                    <div>
+                      <Label htmlFor="customerSatisfaction">Customer Satisfaction</Label>
+                      <Controller
+                        name="customerSatisfaction"
+                        control={resolutionForm.control}
+                        render={({ field }) => (
+                          <Select onValueChange={field.onChange} value={field.value} disabled={!canCloseTicket || isSubmittingResolution}>
+                            <SelectTrigger id="customerSatisfaction">
+                              <SelectValue placeholder="-- Not Specified --" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="Satisfied">Satisfied</SelectItem>
+                              <SelectItem value="Not Satisfied">Not Satisfied</SelectItem>
+                              <SelectItem value="Not Reachable">Not Reachable</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                      {resolutionForm.formState.errors.customerSatisfaction && <p className="text-sm text-destructive mt-1">{resolutionForm.formState.errors.customerSatisfaction.message}</p>}
+                    </div>
+                    <div>
+                      <Label htmlFor="closerFeedback">Closer Feedback</Label>
+                      <Textarea
+                        id="closerFeedback"
+                        {...resolutionForm.register('closerFeedback')}
+                        placeholder="Provide feedback on ticket resolution..."
+                        rows={4}
+                        disabled={!canCloseTicket || isSubmittingResolution}
+                      />
+                    </div>
+                     {!canCloseTicket && (
+                        <Alert variant="default" className="mt-4">
+                            <ShieldAlert className="h-4 w-4" />
+                            <AlertTitle>Permission Denied</AlertTitle>
+                            <AlertDescription>
+                                Your role does not have permission to close this ticket.
+                            </AlertDescription>
+                        </Alert>
                     )}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="comment">Update / Comment</Label>
-                  <Textarea
-                    id="comment"
-                    {...actionsForm.register('comment')}
-                    placeholder="Add an update or internal comment..."
-                    rows={4}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="newStatus">Update Status</Label>
-                  <Controller
-                    name="newStatus"
-                    control={actionsForm.control}
-                    render={({ field }) => (
-                      <Select onValueChange={field.onChange} value={field.value || ''}>
-                        <SelectTrigger id="newStatus">
-                          <SelectValue placeholder="Select new status..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {TICKET_STATUSES.map(status => <SelectItem key={status} value={status}>{status}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  />
-                </div>
-                <Button type="submit" className="w-full" disabled={isSubmittingAction}>
-                  {isSubmittingAction ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                  Submit Update
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
+                  </CardContent>
+                  <CardFooter>
+                    <Button type="submit" className="w-full" disabled={!canCloseTicket || isSubmittingResolution}>
+                        {isSubmittingResolution ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                        Save Feedback & Close Ticket
+                    </Button>
+                  </CardFooter>
+                </form>
+              </Card>
+          ) : ticket.status !== 'Closed' ? (
+              <Card className="shadow-lg sticky top-20">
+                <CardHeader><CardTitle className="text-xl flex items-center"><Settings2 className="mr-2 h-5 w-5 text-primary"/> Actions</CardTitle></CardHeader>
+                <CardContent>
+                  <form onSubmit={actionsForm.handleSubmit(onActionSubmit)} className="space-y-4">
+                    <div>
+                      <Label htmlFor="assignedToWorkgroupId">Assign Workgroup</Label>
+                      <Controller
+                        name="assignedToWorkgroupId"
+                        control={actionsForm.control}
+                        render={({ field }) => (
+                          <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'}>
+                            <SelectTrigger id="assignedToWorkgroupId">
+                              <SelectValue placeholder="Select workgroup..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">-- Unassign --</SelectItem>
+                              {workgroups.map(wg => <SelectItem key={wg} value={wg}>{wg}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="comment">Update / Comment</Label>
+                      <Textarea
+                        id="comment"
+                        {...actionsForm.register('comment')}
+                        placeholder="Add an update or internal comment..."
+                        rows={4}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="newStatus">Update Status</Label>
+                      <Controller
+                        name="newStatus"
+                        control={actionsForm.control}
+                        render={({ field }) => (
+                          <Select onValueChange={field.onChange} value={field.value || ''}>
+                            <SelectTrigger id="newStatus">
+                              <SelectValue placeholder="Select new status..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {TICKET_STATUSES.map(status => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                    </div>
+                    <Button type="submit" className="w-full" disabled={isSubmittingAction}>
+                      {isSubmittingAction ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                      Submit Update
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+          ) : (
+            <Card className="shadow-lg sticky top-20">
+                <CardHeader>
+                    <CardTitle className="text-xl flex items-center"><CheckCircle2 className="mr-2 h-5 w-5 text-green-600"/> Ticket Closed</CardTitle>
+                    <CardDescription>This ticket has been closed and is now read-only.</CardDescription>
+                </CardHeader>
+            </Card>
+          )}
           
            <Card className="shadow-lg">
             <CardHeader><CardTitle className="text-xl flex items-center"><MessageSquare className="mr-2 h-5 w-5 text-primary"/> Ticket History</CardTitle></CardHeader>
@@ -540,7 +671,7 @@ export default function TicketDetailPage() {
               <ScrollArea className="h-[300px] pr-4">
                 {ticket.history && ticket.history.length > 0 ? (
                   <div className="space-y-4">
-                    {ticket.history.slice().reverse().map((entry, index) => ( // Display newest first
+                    {ticket.history.slice().reverse().map((entry, index) => (
                       <div key={entry.id || index} className="p-3 bg-muted/30 rounded-md border relative">
                          <div className="flex items-start space-x-3">
                             <Avatar className="h-8 w-8 border">
@@ -588,7 +719,7 @@ export default function TicketDetailPage() {
                     onChange={handleFileChange}
                     className="cursor-pointer"
                     accept="image/jpeg,image/jpg,image/png,image/gif,image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt"
-                    disabled={isSubmittingAttachment}
+                    disabled={isSubmittingAttachment || ticket.status === 'Resolved' || ticket.status === 'Closed'}
                   />
                   {attachmentForm.formState.errors.newAttachments?.message && <p className="text-destructive text-sm mt-1">{attachmentForm.formState.errors.newAttachments.message}</p>}
                   {Array.isArray(attachmentForm.formState.errors.newAttachments) && attachmentForm.formState.errors.newAttachments.map((error, index) => (
@@ -607,7 +738,7 @@ export default function TicketDetailPage() {
                     </div>
                   )}
                 </div>
-                 <Button type="submit" className="w-full" disabled={isSubmittingAttachment || attachedFilesClient.length === 0}>
+                 <Button type="submit" className="w-full" disabled={isSubmittingAttachment || attachedFilesClient.length === 0 || ticket.status === 'Resolved' || ticket.status === 'Closed'}>
                   {isSubmittingAttachment ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Paperclip className="mr-2 h-4 w-4" />}
                   Add Selected Attachments
                 </Button>
