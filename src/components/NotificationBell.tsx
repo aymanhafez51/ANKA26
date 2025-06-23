@@ -1,3 +1,4 @@
+
 'use client';
 
 import React from 'react';
@@ -74,7 +75,7 @@ export function NotificationBell() {
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href="/notifications" className="w-full justify-center text-primary">
+          <Link href="/app/notifications" className="w-full justify-center text-primary">
             View All Notifications
           </Link>
         </DropdownMenuItem>

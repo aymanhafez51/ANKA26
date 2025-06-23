@@ -17,7 +17,7 @@ import * as z from 'zod';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import type { Workgroup, TicketSourceItem, TicketServiceProductItem, TicketCategoryItem, TicketTypeItem } from '@/types';
+import type { Workgroup, TicketSourceItem, TicketServiceProductItem, TicketCategoryItem, TicketTypeItem, LocationItem } from '@/types';
 
 // Schemas
 const nameSchema = z.object({
@@ -271,12 +271,13 @@ export default function SystemListsPage() {
       </div>
 
       <Tabs defaultValue="categories" className="w-full">
-        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-5">
+        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-6">
           <TabsTrigger value="categories">Manage Categories</TabsTrigger>
           <TabsTrigger value="types">Manage Types</TabsTrigger>
           <TabsTrigger value="sources">Manage Sources</TabsTrigger>
           <TabsTrigger value="service-products">Manage Service/Products</TabsTrigger>
           <TabsTrigger value="workgroups">Manage Workgroups</TabsTrigger>
+          <TabsTrigger value="locations">Manage Locations</TabsTrigger>
         </TabsList>
 
         <TabsContent value="categories">
@@ -327,6 +328,16 @@ export default function SystemListsPage() {
             itemSchema={workgroupSchema}
             defaultFormValues={{ name: '', description: '' }}
             isWorkgroup={true}
+          />
+        </TabsContent>
+        
+        <TabsContent value="locations">
+           <ManageList<LocationItem, typeof nameSchema>
+            collectionName="ticketLocations"
+            itemNameSingular="Location"
+            itemNamePlural="Locations"
+            itemSchema={nameSchema}
+            defaultFormValues={{ name: '' }}
           />
         </TabsContent>
       </Tabs>

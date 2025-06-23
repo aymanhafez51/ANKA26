@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -17,19 +17,15 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { useToast } from '@/hooks/use-toast';
 import { auth, db } from '@/lib/firebase';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp, collection, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { ALL_ROLES } from '@/config/site'; // Assuming ROLES are defined here
 import type { User, Role } from '@/types';
-
-// Placeholder data - in a real app, fetch this from Firestore or config
-const MOCK_WORKGROUPS = ['Support Team Alpha', 'Billing Crew', 'Tech Ops', 'No Workgroup'];
-const MOCK_LOCATIONS = ['New York Office', 'Remote - US', 'London Office', 'Remote - EU'];
 
 const newUserFormSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Invalid email address'),
-  workgroup: z.string().optional(),
-  location: z.string().optional(),
+  workgroup: z.string().optional().nullable(),
+  location: z.string().optional().nullable(),
   role: z.enum(ALL_ROLES as [Role, ...Role[]], { required_error: 'Role is required' }), // Ensure ALL_ROLES is correctly typed for z.enum
   password: z.string().min(6, 'Password must be at least 6 characters'),
   confirmPassword: z.string(),
@@ -44,6 +40,8 @@ export default function NewUserPage() {
   const router = useRouter();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
+  const [workgroups, setWorkgroups] = useState<string[]>([]);
+  const [locations, setLocations] = useState<string[]>([]);
 
   const form = useForm<NewUserFormValues>({
     resolver: zodResolver(newUserFormSchema),
@@ -57,6 +55,43 @@ export default function NewUserPage() {
       confirmPassword: '',
     },
   });
+
+  useEffect(() => {
+    const workgroupUnsubscribe = onSnapshot(
+      query(collection(db, 'workgroups'), orderBy('name', 'asc')),
+      (snapshot) => {
+        setWorkgroups(snapshot.docs.map((doc) => doc.data().name));
+      },
+      (error) => {
+        console.error('Error fetching workgroups:', error);
+        toast({
+          title: 'Error',
+          description: 'Could not fetch workgroups.',
+          variant: 'destructive',
+        });
+      }
+    );
+    
+    const locationUnsubscribe = onSnapshot(
+      query(collection(db, 'ticketLocations'), orderBy('name', 'asc')),
+      (snapshot) => {
+        setLocations(snapshot.docs.map((doc) => doc.data().name));
+      },
+      (error) => {
+        console.error('Error fetching locations:', error);
+        toast({
+          title: 'Error',
+          description: 'Could not fetch locations.',
+          variant: 'destructive',
+        });
+      }
+    );
+
+    return () => {
+      workgroupUnsubscribe();
+      locationUnsubscribe();
+    }
+  }, [toast]);
 
   const onSubmit = async (data: NewUserFormValues) => {
     setIsLoading(true);
@@ -141,12 +176,13 @@ export default function NewUserPage() {
                   name="workgroup"
                   control={form.control}
                   render={({ field }) => (
-                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoading}>
+                    <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'} disabled={isLoading}>
                       <SelectTrigger id="workgroup">
                         <SelectValue placeholder="Select a workgroup" />
                       </SelectTrigger>
                       <SelectContent>
-                        {MOCK_WORKGROUPS.map((group) => (
+                        <SelectItem value="none">-- No Workgroup --</SelectItem>
+                        {workgroups.map((group) => (
                           <SelectItem key={group} value={group}>{group}</SelectItem>
                         ))}
                       </SelectContent>
@@ -161,12 +197,13 @@ export default function NewUserPage() {
                   name="location"
                   control={form.control}
                   render={({ field }) => (
-                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoading}>
+                    <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'} disabled={isLoading}>
                       <SelectTrigger id="location">
                         <SelectValue placeholder="Select a location" />
                       </SelectTrigger>
                       <SelectContent>
-                        {MOCK_LOCATIONS.map((loc) => (
+                        <SelectItem value="none">-- No Location --</SelectItem>
+                        {locations.map((loc) => (
                           <SelectItem key={loc} value={loc}>{loc}</SelectItem>
                         ))}
                       </SelectContent>
