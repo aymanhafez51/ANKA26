@@ -408,26 +408,32 @@ export default function TicketDetailPage() {
         {/* Left Column */}
         <div className="lg:col-span-2 space-y-6">
           <Card className="shadow-lg">
-            <CardHeader><CardTitle className="text-xl">Ticket Information</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-xl">Customer &amp; Order Information</CardTitle></CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-sm">
               <div><strong className="text-muted-foreground">Customer:</strong> {ticket.customerName}</div>
               <div><strong className="text-muted-foreground">Phone:</strong> {ticket.customerPhone}</div>
-              <div><strong className="text-muted-foreground">Category:</strong> {ticket.category}</div>
-              <div><strong className="text-muted-foreground">Type:</strong> {ticket.type}</div>
-              <div><strong className="text-muted-foreground">Reason:</strong> {ticket.reason}</div>
-              <div><strong className="text-muted-foreground">Status:</strong> <Badge variant={ticket.status === "Resolved" || ticket.status === "Closed" ? "outline" : "default"}>{ticket.status}</Badge></div>
               <div><strong className="text-muted-foreground">Order #:</strong> {ticket.orderNumber || 'N/A'}</div>
               <div><strong className="text-muted-foreground">Article #:</strong> {ticket.articleNumber || 'N/A'}</div>
-              <div><strong className="text-muted-foreground">Assigned To:</strong> {ticket.assignedToUserId || 'N/A'}</div>
-              <div><strong className="text-muted-foreground">Current Workgroup:</strong> {ticket.assignedToWorkgroupId || 'N/A'}</div>
-              <div><strong className="text-muted-foreground">SLA Due Date:</strong> {displayDate(ticket.slaDueDate)}</div>
-              <div>
-                <strong className="text-muted-foreground">SLA Status:</strong>
-                {ticket.slaStatus ? <Badge variant={getSlaBadgeVariant(ticket.slaStatus)}>{ticket.slaStatus}</Badge> : 'N/A'}
-              </div>
-               <div><strong className="text-muted-foreground">Service/Product:</strong> {ticket.serviceProduct || 'N/A'}</div>
-               <div><strong className="text-muted-foreground">Source:</strong> {ticket.source || 'N/A'}</div>
-               <div className="md:col-span-2"><strong className="text-muted-foreground">Address:</strong> {ticket.address || 'N/A'}</div>
+              <div className="md:col-span-2"><strong className="text-muted-foreground">Address:</strong> {ticket.address || 'N/A'}</div>
+            </CardContent>
+          </Card>
+
+          <Card className="shadow-lg">
+            <CardHeader><CardTitle className="text-xl">Ticket Details</CardTitle></CardHeader>
+            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-sm">
+                <div><strong className="text-muted-foreground">Category:</strong> {ticket.category}</div>
+                <div><strong className="text-muted-foreground">Type:</strong> {ticket.type}</div>
+                <div><strong className="text-muted-foreground">Reason:</strong> {ticket.reason}</div>
+                <div><strong className="text-muted-foreground">Status:</strong> <Badge variant={ticket.status === "Resolved" || ticket.status === "Closed" ? "outline" : "default"}>{ticket.status}</Badge></div>
+                <div><strong className="text-muted-foreground">Assigned To:</strong> {ticket.assignedToUserId || 'N/A'}</div>
+                <div><strong className="text-muted-foreground">Current Workgroup:</strong> {ticket.assignedToWorkgroupId || 'N/A'}</div>
+                <div><strong className="text-muted-foreground">SLA Due Date:</strong> {displayDate(ticket.slaDueDate)}</div>
+                <div>
+                    <strong className="text-muted-foreground">SLA Status:</strong>
+                    {ticket.slaStatus ? <Badge variant={getSlaBadgeVariant(ticket.slaStatus)}>{ticket.slaStatus}</Badge> : 'N/A'}
+                </div>
+                <div><strong className="text-muted-foreground">Service/Product:</strong> {ticket.serviceProduct || 'N/A'}</div>
+                <div><strong className="text-muted-foreground">Source:</strong> {ticket.source || 'N/A'}</div>
             </CardContent>
           </Card>
 
@@ -465,49 +471,19 @@ export default function TicketDetailPage() {
               )}
             </CardContent>
           </Card>
-
-          <Card className="shadow-lg">
-            <CardHeader><CardTitle className="text-xl flex items-center"><MessageSquare className="mr-2 h-5 w-5 text-primary"/> Ticket History</CardTitle></CardHeader>
-            <CardContent>
-              <ScrollArea className="h-[300px] pr-4">
-                {ticket.history && ticket.history.length > 0 ? (
-                  <div className="space-y-4">
-                    {ticket.history.slice().reverse().map((entry, index) => ( // Display newest first
-                      <div key={entry.id || index} className="p-3 bg-muted/30 rounded-md border relative">
-                         <div className="flex items-start space-x-3">
-                            <Avatar className="h-8 w-8 border">
-                                <AvatarImage src={`https://placehold.co/40x40.png?text=${entry.userName?.charAt(0) || 'S'}`} data-ai-hint="user avatar" />
-                                <AvatarFallback>{entry.userName?.charAt(0) || 'S'}</AvatarFallback>
-                            </Avatar>
-                            <div>
-                                <p className="text-xs font-semibold">
-                                {entry.userName || 'System'}
-                                <span className="text-muted-foreground font-normal ml-2">{displayDate(entry.createdAt)}</span>
-                                </p>
-                                <p className="text-sm mt-0.5 whitespace-pre-wrap">{entry.comment}</p>
-                                {entry.isInternal && <Badge variant="outline" className="mt-1 text-xs">Internal Note</Badge>}
-                            </div>
-                        </div>
-                         <div className="absolute top-2 right-2">
-                            {entry.type === 'comment' && <MessageSquare className="h-4 w-4 text-muted-foreground" title="Comment" />}
-                            {entry.type === 'status_change' && <Edit3 className="h-4 w-4 text-muted-foreground" title="Status Change" />}
-                            {entry.type === 'assignment_change' && <User className="h-4 w-4 text-muted-foreground" title="Assignment Change"/>}
-                            {entry.type === 'attachment_added' && <Paperclip className="h-4 w-4 text-muted-foreground" title="Attachment Added"/>}
-                            {!entry.type && <Settings2 className="h-4 w-4 text-muted-foreground" title="System Event"/>}
-                         </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-muted-foreground text-sm">No history for this ticket.</p>
-                )}
-              </ScrollArea>
-            </CardContent>
-          </Card>
         </div>
 
         {/* Right Column */}
         <div className="lg:col-span-1 space-y-6">
+           <Card className="shadow-lg">
+            <CardHeader><CardTitle className="text-xl flex items-center"><MessageSquare className="mr-2 h-5 w-5 text-primary"/> Ticket History</CardTitle></CardHeader>
+            <CardContent>
+                <div className="h-[300px] flex items-center justify-center border-2 border-dashed rounded-md">
+                    <p className="text-muted-foreground text-center">Ticket history will be displayed here.</p>
+                </div>
+            </CardContent>
+          </Card>
+
           <Card className="shadow-lg sticky top-20"> {/* Sticky for actions */}
             <CardHeader><CardTitle className="text-xl flex items-center"><Settings2 className="mr-2 h-5 w-5 text-primary"/> Actions</CardTitle></CardHeader>
             <CardContent>
