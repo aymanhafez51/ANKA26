@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState } from 'react';
@@ -92,7 +93,7 @@ export default function SignUpPage() {
         title: 'Account Created!',
         description: 'You have been successfully signed up and logged in.',
       });
-      router.push('/'); // Redirect to dashboard or desired page
+      router.push('/app'); // Redirect to dashboard or desired page
 
     } catch (error: any) {
       let errorMessage = 'An unexpected error occurred. Please try again.';

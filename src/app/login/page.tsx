@@ -74,7 +74,7 @@ export default function LoginPage() {
             title: 'Login Successful',
             description: `Welcome back, ${appUser.name}!`,
           });
-          router.push('/');
+          router.push('/app');
         } else {
           // This case should ideally not happen if sign-up guarantees a Firestore doc
           throw new Error('User profile not found in database.');

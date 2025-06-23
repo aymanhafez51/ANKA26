@@ -22,6 +22,15 @@ const nextConfig: NextConfig = {
   experimental: {
     allowedDevOrigins: ['6000-firebase-studio-1750260098694.cluster-ombtxv25tbd6yrjpp3lukp6zhc.cloudworkstations.dev'],
   },
+  async redirects() {
+    return [
+      {
+        source: '/',
+        destination: '/app',
+        permanent: true,
+      },
+    ];
+  },
 };
 
 export default nextConfig;
