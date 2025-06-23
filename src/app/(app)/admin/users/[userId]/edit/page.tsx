@@ -25,7 +25,7 @@ const MOCK_LOCATIONS = ['New York Office', 'Remote - US', 'London Office', 'Remo
 
 const editUserFormSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
-  workgroup: z.string().optional(),
+  workgroup: z.string().optional().nullable(),
   location: z.string().optional(),
   role: z.enum(ALL_ROLES as [Role, ...Role[]], { required_error: 'Role is required' }),
 });
@@ -205,12 +205,12 @@ export default function EditUserPage() {
                     name="workgroup"
                     control={form.control}
                     render={({ field }) => (
-                        <Select onValueChange={field.onChange} value={field.value || ''} disabled={isLoading}>
+                        <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'} disabled={isLoading}>
                         <SelectTrigger id="workgroup">
                             <SelectValue placeholder="Select a workgroup" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="">-- No Workgroup --</SelectItem>
+                          <SelectItem value="none">-- No Workgroup --</SelectItem>
                           {workgroups.map((group) => (
                             <SelectItem key={group} value={group}>{group}</SelectItem>
                           ))}

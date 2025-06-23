@@ -27,7 +27,7 @@ const MOCK_LOCATIONS = ['New York Office', 'Remote - US', 'London Office', 'Remo
 const newUserFormSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Invalid email address'),
-  workgroup: z.string().optional(),
+  workgroup: z.string().optional().nullable(),
   location: z.string().optional(),
   role: z.enum(ALL_ROLES as [Role, ...Role[]], { required_error: 'Role is required' }), // Ensure ALL_ROLES is correctly typed for z.enum
   password: z.string().min(6, 'Password must be at least 6 characters'),
@@ -160,12 +160,12 @@ export default function NewUserPage() {
                   name="workgroup"
                   control={form.control}
                   render={({ field }) => (
-                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoading}>
+                    <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'} disabled={isLoading}>
                       <SelectTrigger id="workgroup">
                         <SelectValue placeholder="Select a workgroup" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">-- No Workgroup --</SelectItem>
+                        <SelectItem value="none">-- No Workgroup --</SelectItem>
                         {workgroups.map((group) => (
                           <SelectItem key={group} value={group}>{group}</SelectItem>
                         ))}
