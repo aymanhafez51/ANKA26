@@ -103,14 +103,13 @@ export default function OverviewPage() {
 
 
   const getAssignedToDisplay = (ticket: Ticket): string => {
+    if (ticket.assignedToUserName) {
+      return ticket.assignedToUserName;
+    }
     if (ticket.assignedToUserId) {
-      // In a real app, you'd fetch the user's name here.
-      // For now, returning User ID.
       return `User: ${ticket.assignedToUserId.substring(0,8)}...`;
     }
     if (ticket.assignedToWorkgroupId) {
-      // In a real app, you'd fetch the workgroup's name here.
-      // For now, returning Group ID.
       return `Group: ${ticket.assignedToWorkgroupId}`;
     }
     return 'Unassigned';

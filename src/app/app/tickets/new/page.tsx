@@ -340,6 +340,8 @@ export default function CreateTicketPage() {
         priority: 'Medium',
         slaStatus: null,
         history: [],
+        assignedToUserId: null,
+        assignedToUserName: null,
       };
       
       await setDoc(ticketDocRef, ticketData);
@@ -470,7 +472,7 @@ export default function CreateTicketPage() {
                         </Select>
                       )}
                     />
-                    {form.formState.errors.type && <p className="text-destructive text-sm mt-1">{form.formState.errors.type.message}</p>}
+                    {form.formState.errors.type && <p className="text-sm text-destructive mt-1">{form.formState.errors.type.message}</p>}
                   </div>
                   <div>
                     <Label htmlFor="reason">Reason</Label>
@@ -486,7 +488,7 @@ export default function CreateTicketPage() {
                         </Select>
                       )}
                     />
-                    {form.formState.errors.reason && <p className="text-destructive text-sm mt-1">{form.formState.errors.reason.message}</p>}
+                    {form.formState.errors.reason && <p className="text-sm text-destructive mt-1">{form.formState.errors.reason.message}</p>}
                   </div>
                   <div>
                     <Label htmlFor="source">Source</Label>

@@ -1,5 +1,4 @@
 
-
 export type Role = 'Agent' | 'Supervisor' | 'Admin' | 'Owner' | 'CSC Agent';
 
 export interface User {
@@ -64,6 +63,7 @@ export interface Ticket {
   status: TicketStatus;
   priority: TicketPriority;
   assignedToUserId?: string | null;
+  assignedToUserName?: string | null;
   assignedToWorkgroupId?: string | null;
   createdByUserId: string;
   createdAt: any; // Firestore ServerTimestamp on write, string (ISO) on read

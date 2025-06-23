@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { doc, getDoc, updateDoc, arrayUnion, serverTimestamp, Timestamp, collection, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, arrayUnion, serverTimestamp, Timestamp, collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -14,7 +14,7 @@ import { format } from 'date-fns';
 import { db, storage } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import type { Ticket, TicketAttachment, TicketComment, CustomerSatisfactionStatus, TicketStatus } from '@/types';
+import type { Ticket, TicketAttachment, TicketComment, CustomerSatisfactionStatus, TicketStatus, User as AppUser } from '@/types';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -59,8 +59,9 @@ type AddAttachmentFormValues = z.infer<typeof addAttachmentSchema>;
 
 const ticketActionsSchema = z.object({
   comment: z.string().optional(),
-  updateType: z.string().optional(), // Can be 'Resolve'
+  updateType: z.string().optional(),
   assignedToWorkgroupId: z.string().optional().nullable(),
+  assignedToUserId: z.string().optional().nullable(),
 });
 type TicketActionsFormValues = z.infer<typeof ticketActionsSchema>;
 
@@ -88,6 +89,7 @@ export default function TicketDetailPage() {
   const [isSubmittingResolution, setIsSubmittingResolution] = useState(false);
   const [attachedFilesClient, setAttachedFilesClient] = useState<File[]>([]);
   const [workgroups, setWorkgroups] = useState<string[]>([]);
+  const [assignableUsers, setAssignableUsers] = useState<Pick<AppUser, 'id' | 'name'>[]>([]);
 
   const canCloseTicket = user && ['Admin', 'Supervisor', 'CSC Agent'].includes(user.role);
 
@@ -102,6 +104,7 @@ export default function TicketDetailPage() {
       comment: '',
       updateType: '',
       assignedToWorkgroupId: '',
+      assignedToUserId: '',
     },
   });
   
@@ -127,7 +130,7 @@ export default function TicketDetailPage() {
 
       if (ticketDocSnap.exists()) {
         const data = ticketDocSnap.data() as Omit<Ticket, 'id' | 'createdAt' | 'updatedAt'> & { createdAt: Timestamp; updatedAt: Timestamp };
-        const ticketData = {
+        const ticketData: Ticket = {
           id: ticketDocSnap.id,
           ...data,
           createdAt: data.createdAt.toDate().toISOString(),
@@ -140,6 +143,7 @@ export default function TicketDetailPage() {
         actionsForm.reset({
           updateType: '',
           assignedToWorkgroupId: data.assignedToWorkgroupId || '',
+          assignedToUserId: data.assignedToUserId || '',
         });
         if(ticketData.customerSatisfaction) {
           resolutionForm.setValue('customerSatisfaction', ticketData.customerSatisfaction);
@@ -172,15 +176,23 @@ export default function TicketDetailPage() {
       },
       (error) => {
         console.error('Error fetching workgroups:', error);
-        toast({
-          title: 'Error',
-          description: 'Could not fetch workgroups.',
-          variant: 'destructive',
-        });
+        toast({ title: 'Error', description: 'Could not fetch workgroups.', variant: 'destructive' });
       }
     );
+    
+    const usersQuery = query(collection(db, 'users'), where('role', 'in', ['Agent', 'CSC Agent', 'Supervisor', 'Admin']));
+    const usersUnsubscribe = onSnapshot(usersQuery, (snapshot) => {
+        const users = snapshot.docs.map(doc => ({ id: doc.id, name: doc.data().name as string }));
+        setAssignableUsers(users);
+    }, (error) => {
+        console.error("Error fetching users:", error);
+        toast({ title: 'Error', description: 'Could not fetch users list.', variant: 'destructive' });
+    });
 
-    return () => workgroupUnsubscribe();
+    return () => {
+      workgroupUnsubscribe();
+      usersUnsubscribe();
+    }
   }, [toast]);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -300,8 +312,13 @@ export default function TicketDetailPage() {
       toast({ title: 'Error', description: 'User or ticket data not available.', variant: 'destructive' });
       return;
     }
-    if (!data.comment?.trim() && !data.updateType && data.assignedToWorkgroupId === (ticket.assignedToWorkgroupId || '')) {
-      toast({ title: 'No Action Specified', description: 'Please provide a comment, select an update type, or assign a workgroup.', variant: 'destructive' });
+    const noActionTaken = !data.comment?.trim() && 
+                          !data.updateType && 
+                          data.assignedToWorkgroupId === (ticket.assignedToWorkgroupId || '') &&
+                          data.assignedToUserId === (ticket.assignedToUserId || '');
+
+    if (noActionTaken) {
+      toast({ title: 'No Action Specified', description: 'Please provide a comment, select an update type, or change an assignment.', variant: 'destructive' });
       return;
     }
 
@@ -339,25 +356,49 @@ export default function TicketDetailPage() {
       changesMade.push(`status set to Resolved`);
     }
     
-    if (data.assignedToWorkgroupId !== undefined && data.assignedToWorkgroupId !== (ticket.assignedToWorkgroupId || '') ) {
-      updates.assignedToWorkgroupId = data.assignedToWorkgroupId;
-      updates.assignedToUserId = null;
-      const oldWorkgroup = ticket.assignedToWorkgroupId || 'None';
-      const newWorkgroup = data.assignedToWorkgroupId || 'None';
-      historyEntries.push({
-        id: crypto.randomUUID(),
-        userId: user.id,
-        userName: user.name,
-        comment: `Workgroup changed from ${oldWorkgroup} to ${newWorkgroup}. User assignment cleared.`,
-        createdAt: new Date().toISOString(),
-        isInternal: true,
-        type: 'assignment_change',
-      });
-      changesMade.push(`workgroup assigned to ${newWorkgroup}`);
+    const userAssignmentChanged = data.assignedToUserId !== (ticket.assignedToUserId || null);
+    const workgroupAssignmentChanged = data.assignedToWorkgroupId !== (ticket.assignedToWorkgroupId || '');
+
+    if (userAssignmentChanged) {
+        const newAgent = data.assignedToUserId ? assignableUsers.find(u => u.id === data.assignedToUserId) : null;
+        updates.assignedToUserId = newAgent?.id || null;
+        updates.assignedToUserName = newAgent?.name || null;
+        updates.assignedToWorkgroupId = null; // Mutually exclusive
+
+        const oldAgentName = ticket.assignedToUserName || 'None';
+        const newAgentName = newAgent?.name || 'None';
+        historyEntries.push({
+            id: crypto.randomUUID(),
+            userId: user.id,
+            userName: user.name,
+            comment: `Assignment changed from ${oldAgentName} to ${newAgentName}.`,
+            createdAt: new Date().toISOString(),
+            isInternal: true,
+            type: 'assignment_change',
+        });
+        changesMade.push(`assigned to ${newAgentName}`);
+    } else if (workgroupAssignmentChanged) {
+        updates.assignedToWorkgroupId = data.assignedToWorkgroupId || null;
+        updates.assignedToUserId = null; // Mutually exclusive
+        updates.assignedToUserName = null;
+
+        const oldWorkgroup = ticket.assignedToWorkgroupId || 'None';
+        const newWorkgroup = data.assignedToWorkgroupId || 'None';
+        historyEntries.push({
+            id: crypto.randomUUID(),
+            userId: user.id,
+            userName: user.name,
+            comment: `Workgroup changed from ${oldWorkgroup} to ${newWorkgroup}.`,
+            createdAt: new Date().toISOString(),
+            isInternal: true,
+            type: 'assignment_change',
+        });
+        changesMade.push(`workgroup assigned to ${newWorkgroup}`);
     }
 
+
     try {
-      if (historyEntries.length > 0 || Object.keys(updates).length > 1) { // Check if there are any updates to make
+      if (historyEntries.length > 0 || Object.keys(updates).length > 1) {
         if (historyEntries.length > 0) {
           updates.history = arrayUnion(...historyEntries);
         }
@@ -365,7 +406,12 @@ export default function TicketDetailPage() {
         toast({ title: 'Ticket Updated', description: `The following updates were made: ${changesMade.join(', ')}.` });
       }
 
-      actionsForm.reset({ comment: '', updateType: '', assignedToWorkgroupId: updates.assignedToWorkgroupId === null ? '' : (updates.assignedToWorkgroupId || ticket.assignedToWorkgroupId || '') });
+      actionsForm.reset({ 
+          comment: '', 
+          updateType: '', 
+          assignedToWorkgroupId: updates.assignedToWorkgroupId ?? ticket.assignedToWorkgroupId ?? '', 
+          assignedToUserId: updates.assignedToUserId ?? ticket.assignedToUserId ?? '' 
+      });
       fetchTicket();
     } catch (error) {
       console.error('Error updating ticket:', error);
@@ -486,8 +532,8 @@ export default function TicketDetailPage() {
                 <div><strong className="text-muted-foreground">Type:</strong> {ticket.type}</div>
                 <div><strong className="text-muted-foreground">Reason:</strong> {ticket.reason}</div>
                 <div><strong className="text-muted-foreground">Status:</strong> <Badge variant={ticket.status === "Resolved" || ticket.status === "Closed" ? "outline" : "default"}>{ticket.status}</Badge></div>
-                <div><strong className="text-muted-foreground">Assigned To:</strong> {ticket.assignedToUserId || 'N/A'}</div>
-                <div><strong className="text-muted-foreground">Current Workgroup:</strong> {ticket.assignedToWorkgroupId || 'N/A'}</div>
+                <div><strong className="text-muted-foreground">Assigned Agent:</strong> {ticket.assignedToUserName || 'N/A'}</div>
+                <div><strong className="text-muted-foreground">Assigned Workgroup:</strong> {ticket.assignedToWorkgroupId || 'N/A'}</div>
                 <div><strong className="text-muted-foreground">SLA Due Date:</strong> {displayDate(ticket.slaDueDate)}</div>
                 <div>
                     <strong className="text-muted-foreground">SLA Status:</strong>
@@ -604,6 +650,24 @@ export default function TicketDetailPage() {
                 <CardHeader><CardTitle className="text-xl flex items-center"><Settings2 className="mr-2 h-5 w-5 text-primary"/> Actions</CardTitle></CardHeader>
                 <CardContent>
                   <form onSubmit={actionsForm.handleSubmit(onActionSubmit)} className="space-y-4">
+                    <div>
+                      <Label htmlFor="assignedToUserId">Assign Agent</Label>
+                      <Controller
+                        name="assignedToUserId"
+                        control={actionsForm.control}
+                        render={({ field }) => (
+                          <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'}>
+                            <SelectTrigger id="assignedToUserId">
+                              <SelectValue placeholder="Select agent..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">-- Unassign --</SelectItem>
+                              {assignableUsers.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                    </div>
                     <div>
                       <Label htmlFor="assignedToWorkgroupId">Assign Workgroup</Label>
                       <Controller
