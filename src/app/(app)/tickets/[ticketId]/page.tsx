@@ -103,7 +103,7 @@ export default function TicketDetailPage() {
     if (!ticketId) {
       setIsLoadingTicket(false);
       toast({ title: 'Error', description: 'Ticket ID is missing.', variant: 'destructive' });
-      router.push('/overview'); // Or some error page
+      router.push('/app/overview'); // Or some error page
       return;
     }
     setIsLoadingTicket(true);
@@ -250,10 +250,11 @@ export default function TicketDetailPage() {
         await updateDoc(ticketDocRef, {
           attachments: arrayUnion(...uploadedAttachments),
           history: arrayUnion({
+            id: crypto.randomUUID(),
             userId: user.id,
             userName: user.name,
             comment: `Attached file(s): ${historyEntryContent.join(', ')}`,
-            createdAt: serverTimestamp(),
+            createdAt: new Date().toISOString(),
             isInternal: false, // Or true if attachments are considered internal updates
             type: 'attachment_added',
           }),
@@ -284,7 +285,7 @@ export default function TicketDetailPage() {
 
     setIsSubmittingAction(true);
     const ticketDocRef = doc(db, 'tickets', ticket.id);
-    const updates: Partial<Ticket> = { updatedAt: serverTimestamp() };
+    const updates: Partial<Ticket> & { updatedAt: any, history?: any } = { updatedAt: serverTimestamp() };
     const historyEntries: TicketComment[] = [];
     let actionDescription = "Ticket updated: ";
     const changesMade: string[] = [];
@@ -292,11 +293,11 @@ export default function TicketDetailPage() {
 
     if (data.comment && data.comment.trim() !== '') {
       historyEntries.push({
-        id: Date.now().toString(), // Temporary ID for this entry
+        id: crypto.randomUUID(),
         userId: user.id,
-        userName: user.name, // In a real app, fetch/store this properly
+        userName: user.name,
         comment: data.comment.trim(),
-        createdAt: serverTimestamp() as any, // Will be converted by Firestore
+        createdAt: new Date().toISOString(),
         isInternal: false, // Or based on a checkbox
         type: 'comment',
       });
@@ -306,11 +307,11 @@ export default function TicketDetailPage() {
     if (data.newStatus && data.newStatus !== ticket.status) {
       updates.status = data.newStatus as Ticket['status'];
       historyEntries.push({
-        id: (Date.now()+1).toString(),
+        id: crypto.randomUUID(),
         userId: user.id,
         userName: user.name,
         comment: `Status changed from ${ticket.status} to ${data.newStatus}.`,
-        createdAt: serverTimestamp() as any,
+        createdAt: new Date().toISOString(),
         isInternal: true,
         type: 'status_change',
       });
@@ -323,11 +324,11 @@ export default function TicketDetailPage() {
       const oldWorkgroup = ticket.assignedToWorkgroupId || 'None';
       const newWorkgroup = data.assignedToWorkgroupId || 'None';
       historyEntries.push({
-        id: (Date.now()+2).toString(),
+        id: crypto.randomUUID(),
         userId: user.id,
         userName: user.name,
         comment: `Workgroup changed from ${oldWorkgroup} to ${newWorkgroup}. User assignment cleared.`,
-        createdAt: serverTimestamp() as any,
+        createdAt: new Date().toISOString(),
         isInternal: true,
         type: 'assignment_change',
       });
@@ -336,7 +337,7 @@ export default function TicketDetailPage() {
 
     try {
       if (historyEntries.length > 0) {
-        updates.history = arrayUnion(...historyEntries) as any;
+        updates.history = arrayUnion(...historyEntries);
       }
       await updateDoc(ticketDocRef, updates);
 
@@ -374,7 +375,7 @@ export default function TicketDetailPage() {
         <h2 className="text-2xl font-semibold mb-2">Ticket Not Found</h2>
         <p className="text-muted-foreground mb-6">The ticket you are looking for does not exist or could not be loaded.</p>
         <Button asChild variant="outline">
-          <Link href="/overview"><ArrowLeft className="mr-2 h-4 w-4" /> Back to Overview</Link>
+          <Link href="/app/overview"><ArrowLeft className="mr-2 h-4 w-4" /> Back to Overview</Link>
         </Button>
       </div>
     );
@@ -478,9 +479,41 @@ export default function TicketDetailPage() {
            <Card className="shadow-lg">
             <CardHeader><CardTitle className="text-xl flex items-center"><MessageSquare className="mr-2 h-5 w-5 text-primary"/> Ticket History</CardTitle></CardHeader>
             <CardContent>
-                <div className="h-[300px] flex items-center justify-center border-2 border-dashed rounded-md">
-                    <p className="text-muted-foreground text-center">Ticket history will be displayed here.</p>
-                </div>
+              <ScrollArea className="h-[300px] pr-4">
+                {ticket.history && ticket.history.length > 0 ? (
+                  <div className="space-y-4">
+                    {ticket.history.slice().reverse().map((entry, index) => ( // Display newest first
+                      <div key={entry.id || index} className="p-3 bg-muted/30 rounded-md border relative">
+                         <div className="flex items-start space-x-3">
+                            <Avatar className="h-8 w-8 border">
+                                <AvatarImage src={`https://placehold.co/40x40.png?text=${entry.userName?.charAt(0) || 'S'}`} data-ai-hint="user avatar" />
+                                <AvatarFallback>{entry.userName?.charAt(0) || 'S'}</AvatarFallback>
+                            </Avatar>
+                            <div>
+                                <p className="text-xs font-semibold">
+                                {entry.userName || 'System'}
+                                <span className="text-muted-foreground font-normal ml-2">{displayDate(entry.createdAt)}</span>
+                                </p>
+                                <p className="text-sm mt-0.5 whitespace-pre-wrap">{entry.comment}</p>
+                                {entry.isInternal && <Badge variant="outline" className="mt-1 text-xs">Internal Note</Badge>}
+                            </div>
+                        </div>
+                         <div className="absolute top-2 right-2">
+                            {entry.type === 'comment' && <MessageSquare className="h-4 w-4 text-muted-foreground" title="Comment" />}
+                            {entry.type === 'status_change' && <Edit3 className="h-4 w-4 text-muted-foreground" title="Status Change" />}
+                            {entry.type === 'assignment_change' && <User className="h-4 w-4 text-muted-foreground" title="Assignment Change"/>}
+                            {entry.type === 'attachment_added' && <Paperclip className="h-4 w-4 text-muted-foreground" title="Attachment Added"/>}
+                            {!entry.type && <Settings2 className="h-4 w-4 text-muted-foreground" title="System Event"/>}
+                         </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="h-full flex items-center justify-center border-2 border-dashed rounded-md">
+                    <p className="text-muted-foreground text-center">No history events for this ticket yet.</p>
+                  </div>
+                )}
+              </ScrollArea>
             </CardContent>
           </Card>
 
