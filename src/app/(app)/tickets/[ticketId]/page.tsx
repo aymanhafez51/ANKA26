@@ -278,7 +278,7 @@ export default function TicketDetailPage() {
       toast({ title: 'Error', description: 'User or ticket data not available.', variant: 'destructive' });
       return;
     }
-    if (!data.comment && !data.newStatus && !data.assignedToWorkgroupId) {
+    if (!data.comment && !data.newStatus && data.assignedToWorkgroupId === (ticket.assignedToWorkgroupId || '')) {
       toast({ title: 'No Action Specified', description: 'Please provide a comment, select a new status, or assign a workgroup.', variant: 'destructive' });
       return;
     }
@@ -339,10 +339,12 @@ export default function TicketDetailPage() {
       if (historyEntries.length > 0) {
         updates.history = arrayUnion(...historyEntries);
       }
-      await updateDoc(ticketDocRef, updates);
+      if(Object.keys(updates).length > 1) { // more than just updatedAt
+        await updateDoc(ticketDocRef, updates);
+        toast({ title: 'Ticket Updated', description: `${actionDescription} ${changesMade.join(', ')}.` });
+      }
 
-      toast({ title: 'Ticket Updated', description: `${actionDescription} ${changesMade.join(', ')}.` });
-      actionsForm.reset({ comment: '', newStatus: updates.status || ticket.status, assignedToWorkgroupId: updates.assignedToWorkgroupId || ticket.assignedToWorkgroupId });
+      actionsForm.reset({ comment: '', newStatus: updates.status || ticket.status, assignedToWorkgroupId: updates.assignedToWorkgroupId === null ? '' : (updates.assignedToWorkgroupId || ticket.assignedToWorkgroupId) });
       fetchTicket(); // Refresh ticket data
     } catch (error) {
       console.error('Error updating ticket:', error);
@@ -476,47 +478,6 @@ export default function TicketDetailPage() {
 
         {/* Right Column */}
         <div className="lg:col-span-1 space-y-6">
-           <Card className="shadow-lg">
-            <CardHeader><CardTitle className="text-xl flex items-center"><MessageSquare className="mr-2 h-5 w-5 text-primary"/> Ticket History</CardTitle></CardHeader>
-            <CardContent>
-              <ScrollArea className="h-[300px] pr-4">
-                {ticket.history && ticket.history.length > 0 ? (
-                  <div className="space-y-4">
-                    {ticket.history.slice().reverse().map((entry, index) => ( // Display newest first
-                      <div key={entry.id || index} className="p-3 bg-muted/30 rounded-md border relative">
-                         <div className="flex items-start space-x-3">
-                            <Avatar className="h-8 w-8 border">
-                                <AvatarImage src={`https://placehold.co/40x40.png?text=${entry.userName?.charAt(0) || 'S'}`} data-ai-hint="user avatar" />
-                                <AvatarFallback>{entry.userName?.charAt(0) || 'S'}</AvatarFallback>
-                            </Avatar>
-                            <div>
-                                <p className="text-xs font-semibold">
-                                {entry.userName || 'System'}
-                                <span className="text-muted-foreground font-normal ml-2">{displayDate(entry.createdAt)}</span>
-                                </p>
-                                <p className="text-sm mt-0.5 whitespace-pre-wrap">{entry.comment}</p>
-                                {entry.isInternal && <Badge variant="outline" className="mt-1 text-xs">Internal Note</Badge>}
-                            </div>
-                        </div>
-                         <div className="absolute top-2 right-2">
-                            {entry.type === 'comment' && <MessageSquare className="h-4 w-4 text-muted-foreground" title="Comment" />}
-                            {entry.type === 'status_change' && <Edit3 className="h-4 w-4 text-muted-foreground" title="Status Change" />}
-                            {entry.type === 'assignment_change' && <User className="h-4 w-4 text-muted-foreground" title="Assignment Change"/>}
-                            {entry.type === 'attachment_added' && <Paperclip className="h-4 w-4 text-muted-foreground" title="Attachment Added"/>}
-                            {!entry.type && <Settings2 className="h-4 w-4 text-muted-foreground" title="System Event"/>}
-                         </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="h-full flex items-center justify-center border-2 border-dashed rounded-md">
-                    <p className="text-muted-foreground text-center">No history events for this ticket yet.</p>
-                  </div>
-                )}
-              </ScrollArea>
-            </CardContent>
-          </Card>
-
           <Card className="shadow-lg sticky top-20"> {/* Sticky for actions */}
             <CardHeader><CardTitle className="text-xl flex items-center"><Settings2 className="mr-2 h-5 w-5 text-primary"/> Actions</CardTitle></CardHeader>
             <CardContent>
@@ -572,6 +533,47 @@ export default function TicketDetailPage() {
               </form>
             </CardContent>
           </Card>
+          
+           <Card className="shadow-lg">
+            <CardHeader><CardTitle className="text-xl flex items-center"><MessageSquare className="mr-2 h-5 w-5 text-primary"/> Ticket History</CardTitle></CardHeader>
+            <CardContent>
+              <ScrollArea className="h-[300px] pr-4">
+                {ticket.history && ticket.history.length > 0 ? (
+                  <div className="space-y-4">
+                    {ticket.history.slice().reverse().map((entry, index) => ( // Display newest first
+                      <div key={entry.id || index} className="p-3 bg-muted/30 rounded-md border relative">
+                         <div className="flex items-start space-x-3">
+                            <Avatar className="h-8 w-8 border">
+                                <AvatarImage src={`https://placehold.co/40x40.png?text=${entry.userName?.charAt(0) || 'S'}`} data-ai-hint="user avatar" />
+                                <AvatarFallback>{entry.userName?.charAt(0) || 'S'}</AvatarFallback>
+                            </Avatar>
+                            <div>
+                                <p className="text-xs font-semibold">
+                                {entry.userName || 'System'}
+                                <span className="text-muted-foreground font-normal ml-2">{displayDate(entry.createdAt)}</span>
+                                </p>
+                                <p className="text-sm mt-0.5 whitespace-pre-wrap">{entry.comment}</p>
+                                {entry.isInternal && <Badge variant="outline" className="mt-1 text-xs">Internal Note</Badge>}
+                            </div>
+                        </div>
+                         <div className="absolute top-2 right-2">
+                            {entry.type === 'comment' && <MessageSquare className="h-4 w-4 text-muted-foreground" title="Comment" />}
+                            {entry.type === 'status_change' && <Edit3 className="h-4 w-4 text-muted-foreground" title="Status Change" />}
+                            {entry.type === 'assignment_change' && <User className="h-4 w-4 text-muted-foreground" title="Assignment Change"/>}
+                            {entry.type === 'attachment_added' && <Paperclip className="h-4 w-4 text-muted-foreground" title="Attachment Added"/>}
+                            {!entry.type && <Settings2 className="h-4 w-4 text-muted-foreground" title="System Event"/>}
+                         </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="h-full flex items-center justify-center border-2 border-dashed rounded-md">
+                    <p className="text-muted-foreground text-center">No history events for this ticket yet.</p>
+                  </div>
+                )}
+              </ScrollArea>
+            </CardContent>
+          </Card>
 
           <Card className="shadow-lg">
             <CardHeader><CardTitle className="text-xl flex items-center"><PlusCircle className="mr-2 h-5 w-5 text-primary"/> Add New Attachment</CardTitle></CardHeader>
@@ -617,3 +619,5 @@ export default function TicketDetailPage() {
     </div>
   );
 }
+
+    
