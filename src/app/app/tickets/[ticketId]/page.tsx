@@ -39,7 +39,8 @@ import {
   CheckCircle2,
   Settings2,
   Edit3,
-  Star
+  Star,
+  Save
 } from 'lucide-react';
 
 const MAX_FILES_PER_UPLOAD = 3;
@@ -57,11 +58,15 @@ const addAttachmentSchema = z.object({
 });
 type AddAttachmentFormValues = z.infer<typeof addAttachmentSchema>;
 
+const assignmentSchema = z.object({
+    assignedToUserId: z.string().optional().nullable(),
+});
+type AssignmentFormValues = z.infer<typeof assignmentSchema>;
+
 const ticketActionsSchema = z.object({
   comment: z.string().optional(),
   updateType: z.string().optional(),
   assignedToWorkgroupId: z.string().optional().nullable(),
-  assignedToUserId: z.string().optional().nullable(),
 });
 type TicketActionsFormValues = z.infer<typeof ticketActionsSchema>;
 
@@ -87,6 +92,7 @@ export default function TicketDetailPage() {
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
   const [isSubmittingAttachment, setIsSubmittingAttachment] = useState(false);
   const [isSubmittingResolution, setIsSubmittingResolution] = useState(false);
+  const [isSubmittingAssignment, setIsSubmittingAssignment] = useState(false);
   const [attachedFilesClient, setAttachedFilesClient] = useState<File[]>([]);
   const [workgroups, setWorkgroups] = useState<string[]>([]);
   const [assignableUsers, setAssignableUsers] = useState<Pick<AppUser, 'id' | 'name'>[]>([]);
@@ -99,13 +105,19 @@ export default function TicketDetailPage() {
     defaultValues: { newAttachments: [] },
   });
 
+  const assignmentForm = useForm<AssignmentFormValues>({
+    resolver: zodResolver(assignmentSchema),
+    defaultValues: {
+      assignedToUserId: '',
+    },
+  });
+
   const actionsForm = useForm<TicketActionsFormValues>({
     resolver: zodResolver(ticketActionsSchema),
     defaultValues: {
       comment: '',
       updateType: '',
       assignedToWorkgroupId: '',
-      assignedToUserId: '',
     },
   });
   
@@ -144,6 +156,8 @@ export default function TicketDetailPage() {
         actionsForm.reset({
           updateType: '',
           assignedToWorkgroupId: data.assignedToWorkgroupId || '',
+        });
+        assignmentForm.reset({
           assignedToUserId: data.assignedToUserId || '',
         });
         if(ticketData.customerSatisfaction) {
@@ -163,7 +177,7 @@ export default function TicketDetailPage() {
     } finally {
       setIsLoadingTicket(false);
     }
-  }, [ticketId, toast, router, actionsForm, resolutionForm]);
+  }, [ticketId, toast, router, actionsForm, assignmentForm, resolutionForm]);
 
   useEffect(() => {
     fetchTicket();
@@ -308,18 +322,65 @@ export default function TicketDetailPage() {
     }
   };
 
+  const onAssignmentSubmit = async (data: AssignmentFormValues) => {
+    if (!user || !ticket || !canReassign) {
+      toast({ title: 'Error', description: 'Permission denied or data not available.', variant: 'destructive' });
+      return;
+    }
+
+    if (data.assignedToUserId === (ticket.assignedToUserId || null)) {
+      toast({ title: 'No Change', description: 'Ticket is already assigned to this agent.' });
+      return;
+    }
+    
+    setIsSubmittingAssignment(true);
+    const ticketDocRef = doc(db, 'tickets', ticket.id);
+    const newAgent = data.assignedToUserId ? assignableUsers.find(u => u.id === data.assignedToUserId) : null;
+    
+    const updates: { [key: string]: any } = {
+      assignedToUserId: newAgent?.id || null,
+      assignedToUserName: newAgent?.name || null,
+      assignedToWorkgroupId: null, // Exclusive assignment
+      updatedAt: serverTimestamp(),
+    };
+
+    const oldAssignee = ticket.assignedToUserName || `Workgroup: ${ticket.assignedToWorkgroupId}` || 'Unassigned';
+    const newAssignee = newAgent?.name || 'Unassigned';
+
+    const historyEntry = {
+      id: crypto.randomUUID(),
+      userId: user.id,
+      userName: user.name,
+      comment: `Assignment changed from ${oldAssignee} to ${newAssignee}.`,
+      createdAt: new Date().toISOString(),
+      isInternal: true,
+      type: 'assignment_change' as const,
+    };
+    updates.history = arrayUnion(historyEntry);
+
+    try {
+      await updateDoc(ticketDocRef, updates);
+      toast({ title: 'Agent Assigned', description: `Ticket assigned to ${newAssignee}.` });
+      fetchTicket();
+    } catch (error) {
+      console.error('Error assigning agent:', error);
+      toast({ title: 'Assignment Failed', description: 'Could not assign agent. Please try again.', variant: 'destructive' });
+    } finally {
+      setIsSubmittingAssignment(false);
+    }
+  };
+
   const onActionSubmit = async (data: TicketActionsFormValues) => {
     if (!user || !ticket) {
       toast({ title: 'Error', description: 'User or ticket data not available.', variant: 'destructive' });
       return;
     }
-    const noActionTaken = !data.comment?.trim() && 
-                          !data.updateType && 
-                          data.assignedToWorkgroupId === (ticket.assignedToWorkgroupId || '') &&
-                          data.assignedToUserId === (ticket.assignedToUserId || '');
+
+    const workgroupAssignmentChanged = canReassign && data.assignedToWorkgroupId !== (ticket.assignedToWorkgroupId || '');
+    const noActionTaken = !data.comment?.trim() && !data.updateType && !workgroupAssignmentChanged;
 
     if (noActionTaken) {
-      toast({ title: 'No Action Specified', description: 'Please provide a comment, select an update type, or change an assignment.', variant: 'destructive' });
+      toast({ title: 'No Action Specified', description: 'Please provide a comment, select an update type, or change workgroup.', variant: 'destructive' });
       return;
     }
 
@@ -357,48 +418,24 @@ export default function TicketDetailPage() {
       changesMade.push(`status set to Resolved`);
     }
     
-    if (canReassign) {
-        const userAssignmentChanged = data.assignedToUserId !== (ticket.assignedToUserId || null);
-        const workgroupAssignmentChanged = data.assignedToWorkgroupId !== (ticket.assignedToWorkgroupId || '');
+    if (workgroupAssignmentChanged) {
+        updates.assignedToWorkgroupId = data.assignedToWorkgroupId || null;
+        updates.assignedToUserId = null;
+        updates.assignedToUserName = null;
 
-        if (userAssignmentChanged) {
-            const newAgent = data.assignedToUserId ? assignableUsers.find(u => u.id === data.assignedToUserId) : null;
-            updates.assignedToUserId = newAgent?.id || null;
-            updates.assignedToUserName = newAgent?.name || null;
-            updates.assignedToWorkgroupId = null; // Mutually exclusive
-
-            const oldAgentName = ticket.assignedToUserName || 'None';
-            const newAgentName = newAgent?.name || 'None';
-            historyEntries.push({
-                id: crypto.randomUUID(),
-                userId: user.id,
-                userName: user.name,
-                comment: `Assignment changed from ${oldAgentName} to ${newAgentName}.`,
-                createdAt: new Date().toISOString(),
-                isInternal: true,
-                type: 'assignment_change',
-            });
-            changesMade.push(`assigned to ${newAgentName}`);
-        } else if (workgroupAssignmentChanged) {
-            updates.assignedToWorkgroupId = data.assignedToWorkgroupId || null;
-            updates.assignedToUserId = null; // Mutually exclusive
-            updates.assignedToUserName = null;
-
-            const oldWorkgroup = ticket.assignedToWorkgroupId || 'None';
-            const newWorkgroup = data.assignedToWorkgroupId || 'None';
-            historyEntries.push({
-                id: crypto.randomUUID(),
-                userId: user.id,
-                userName: user.name,
-                comment: `Workgroup changed from ${oldWorkgroup} to ${newWorkgroup}.`,
-                createdAt: new Date().toISOString(),
-                isInternal: true,
-                type: 'assignment_change',
-            });
-            changesMade.push(`workgroup assigned to ${newWorkgroup}`);
-        }
+        const oldAssignee = ticket.assignedToUserName || `Workgroup: ${ticket.assignedToWorkgroupId}` || 'Unassigned';
+        const newWorkgroup = data.assignedToWorkgroupId || 'Unassigned';
+        historyEntries.push({
+            id: crypto.randomUUID(),
+            userId: user.id,
+            userName: user.name,
+            comment: `Assignment changed from ${oldAssignee} to Workgroup: ${newWorkgroup}.`,
+            createdAt: new Date().toISOString(),
+            isInternal: true,
+            type: 'assignment_change',
+        });
+        changesMade.push(`workgroup assigned to ${newWorkgroup}`);
     }
-
 
     try {
       if (historyEntries.length > 0 || Object.keys(updates).length > 1) {
@@ -413,7 +450,6 @@ export default function TicketDetailPage() {
           comment: '', 
           updateType: '', 
           assignedToWorkgroupId: updates.assignedToWorkgroupId ?? ticket.assignedToWorkgroupId ?? '', 
-          assignedToUserId: updates.assignedToUserId ?? ticket.assignedToUserId ?? '' 
       });
       fetchTicket();
     } catch (error) {
@@ -592,6 +628,43 @@ export default function TicketDetailPage() {
         {/* Right Column */}
         <div className="lg:col-span-1 space-y-6">
           
+          {canReassign && ticket.status !== 'Resolved' && ticket.status !== 'Closed' && (
+              <Card className="shadow-lg">
+                <CardHeader>
+                    <CardTitle className="text-xl flex items-center"><User className="mr-2 h-5 w-5 text-primary" /> Assign Agent</CardTitle>
+                </CardHeader>
+                <form onSubmit={assignmentForm.handleSubmit(onAssignmentSubmit)}>
+                    <CardContent>
+                        <div>
+                            <Label htmlFor="assignedToUserId">Assign to a specific agent</Label>
+                            <Controller
+                                name="assignedToUserId"
+                                control={assignmentForm.control}
+                                render={({ field }) => (
+                                <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'} disabled={isSubmittingAssignment}>
+                                    <SelectTrigger id="assignedToUserId">
+                                    <SelectValue placeholder="Select CSC agent..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                    <SelectItem value="none">-- Unassign --</SelectItem>
+                                    {assignableUsers.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                                )}
+                            />
+                            <p className="text-xs text-muted-foreground mt-1">Assigning an agent will remove any workgroup assignment.</p>
+                        </div>
+                    </CardContent>
+                    <CardFooter>
+                        <Button type="submit" className="w-full" disabled={isSubmittingAssignment}>
+                            {isSubmittingAssignment ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                            Save Agent Assignment
+                        </Button>
+                    </CardFooter>
+                </form>
+              </Card>
+          )}
+
           {ticket.status === 'Resolved' ? (
               <Card className="shadow-lg sticky top-20">
                 <CardHeader>
@@ -654,25 +727,6 @@ export default function TicketDetailPage() {
                 <CardContent>
                   <form onSubmit={actionsForm.handleSubmit(onActionSubmit)} className="space-y-4">
                     {canReassign ? (
-                      <>
-                        <div>
-                          <Label htmlFor="assignedToUserId">Assign Agent</Label>
-                          <Controller
-                            name="assignedToUserId"
-                            control={actionsForm.control}
-                            render={({ field }) => (
-                              <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'}>
-                                <SelectTrigger id="assignedToUserId">
-                                  <SelectValue placeholder="Select CSC agent..." />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="none">-- Unassign --</SelectItem>
-                                  {assignableUsers.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
-                                </SelectContent>
-                              </Select>
-                            )}
-                          />
-                        </div>
                         <div>
                           <Label htmlFor="assignedToWorkgroupId">Assign Workgroup</Label>
                           <Controller
@@ -690,8 +744,8 @@ export default function TicketDetailPage() {
                               </Select>
                             )}
                           />
+                           <p className="text-xs text-muted-foreground mt-1">Assigning a workgroup will remove any agent assignment.</p>
                         </div>
-                      </>
                     ) : (
                       <div className="space-y-4">
                           <div>
