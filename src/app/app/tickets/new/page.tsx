@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -65,11 +65,9 @@ export default function CreateTicketPage() {
   const [searchedPhone, setSearchedPhone] = useState<string | null>(null);
 
   const [categories, setCategories] = useState<string[]>([]);
-  const [types, setTypes] = useState<string[]>([]);
   const [sources, setSources] = useState<string[]>([]);
   const [serviceProducts, setServiceProducts] = useState<string[]>([]);
   const [ctiMappings, setCtiMappings] = useState<CTIMapping[]>([]);
-  const [ticketReasons, setTicketReasons] = useState<string[]>([]);
 
   const form = useForm<TicketFormValues>({
     resolver: zodResolver(ticketFormSchema),
@@ -89,6 +87,20 @@ export default function CreateTicketPage() {
       assignToMe: false,
     },
   });
+
+  const selectedCategory = form.watch('category');
+  const selectedType = form.watch('type');
+
+  const availableTypes = useMemo(() => {
+    if (!selectedCategory) return [];
+    return [...new Set(ctiMappings.filter(m => m.category === selectedCategory).map(m => m.type))].sort();
+  }, [selectedCategory, ctiMappings]);
+
+  const availableReasons = useMemo(() => {
+    if (!selectedCategory || !selectedType) return [];
+    return [...new Set(ctiMappings.filter(m => m.category === selectedCategory && m.type === selectedType).map(m => m.reason))].sort();
+  }, [selectedCategory, selectedType, ctiMappings]);
+
 
   const customerPhoneValue = form.watch('customerPhone');
 
@@ -159,24 +171,20 @@ export default function CreateTicketPage() {
     
     const ctiUnsubscribe = onSnapshot(query(collection(db, 'ctiMappings'), orderBy('reason', 'asc')), (snapshot) => {
         const mappings: CTIMapping[] = [];
-        const reasons: string[] = [];
         snapshot.forEach((doc) => {
             const data = doc.data();
             const mapping = { id: doc.id, ...data } as CTIMapping;
             mappings.push(mapping);
-            reasons.push(data.reason);
         });
         setCtiMappings(mappings);
-        setTicketReasons([...new Set(reasons)]);
+        const uniqueCategories = [...new Set(mappings.map(m => m.category))].sort();
+        setCategories(uniqueCategories);
     }, (error) => {
         console.error("Error fetching CTI mappings:", error);
         toast({ title: "Error", description: "Could not fetch CTI mappings.", variant: "destructive" });
     });
 
-
     const unsubscribers = [
-        fetchListItems('ticketCategories', setCategories),
-        fetchListItems('ticketTypes', setTypes),
         fetchListItems('ticketSources', setSources),
         fetchListItems('ticketServiceProducts', setServiceProducts),
         ctiUnsubscribe,
@@ -474,38 +482,19 @@ export default function CreateTicketPage() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                    <div>
-                    <Label htmlFor="reason">Reason</Label>
-                    <Controller
-                      name="reason"
-                      control={form.control}
-                      render={({ field }) => (
-                        <Select 
-                          onValueChange={(value) => {
-                            field.onChange(value);
-                            const mapping = ctiMappings.find(m => m.reason === value);
-                            if (mapping) {
-                                form.setValue('category', mapping.category, { shouldValidate: true });
-                                form.setValue('type', mapping.type, { shouldValidate: true });
-                            }
-                          }} 
-                          value={field.value || ''}
-                        >
-                          <SelectTrigger><SelectValue placeholder="Select reason" /></SelectTrigger>
-                          <SelectContent>
-                            {ticketReasons.map(reasonValue => <SelectItem key={reasonValue} value={reasonValue}>{reasonValue}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      )}
-                    />
-                    {form.formState.errors.reason && <p className="text-destructive text-sm mt-1">{form.formState.errors.reason.message}</p>}
-                  </div>
-                  <div>
                     <Label htmlFor="category">Category</Label>
                     <Controller
                       name="category"
                       control={form.control}
                       render={({ field }) => (
-                        <Select onValueChange={field.onChange} value={field.value || ''}>
+                        <Select 
+                          onValueChange={(value) => {
+                            field.onChange(value);
+                            form.setValue('type', '');
+                            form.setValue('reason', '');
+                          }} 
+                          value={field.value || ''}
+                        >
                           <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
                           <SelectContent>
                             {categories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
@@ -521,15 +510,42 @@ export default function CreateTicketPage() {
                       name="type"
                       control={form.control}
                       render={({ field }) => (
-                        <Select onValueChange={field.onChange} value={field.value || ''}>
+                        <Select 
+                          onValueChange={(value) => {
+                            field.onChange(value);
+                            form.setValue('reason', '');
+                          }} 
+                          value={field.value || ''}
+                          disabled={!selectedCategory || availableTypes.length === 0}
+                        >
                           <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
                           <SelectContent>
-                            {types.map(typeValue => <SelectItem key={typeValue} value={typeValue}>{typeValue}</SelectItem>)}
+                            {availableTypes.map(typeValue => <SelectItem key={typeValue} value={typeValue}>{typeValue}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       )}
                     />
                     {form.formState.errors.type && <p className="text-destructive text-sm mt-1">{form.formState.errors.type.message}</p>}
+                  </div>
+                  <div>
+                    <Label htmlFor="reason">Reason</Label>
+                    <Controller
+                      name="reason"
+                      control={form.control}
+                      render={({ field }) => (
+                        <Select 
+                          onValueChange={field.onChange}
+                          value={field.value || ''}
+                          disabled={!selectedType || availableReasons.length === 0}
+                        >
+                          <SelectTrigger><SelectValue placeholder="Select reason" /></SelectTrigger>
+                          <SelectContent>
+                            {availableReasons.map(reasonValue => <SelectItem key={reasonValue} value={reasonValue}>{reasonValue}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                    {form.formState.errors.reason && <p className="text-destructive text-sm mt-1">{form.formState.errors.reason.message}</p>}
                   </div>
                   <div>
                     <Label htmlFor="source">Source</Label>
@@ -675,7 +691,10 @@ export default function CreateTicketPage() {
                                             <strong className="text-muted-foreground">Reason:</strong> {ticket.reason || 'N/A'}
                                         </p>
                                         <div className="text-sm flex items-center gap-2">
-                                            <strong className="text-muted-foreground">Status:</strong> <Badge variant="outline">{ticket.status}</Badge>
+                                            <strong className="text-muted-foreground">Status:</strong> 
+                                            <Badge variant={ticket.status === 'Resolved' || ticket.status === 'Closed' ? 'outline' : 'default'}>
+                                              {ticket.status}
+                                            </Badge>
                                         </div>
                                     </div>
                                 </li>
@@ -700,5 +719,3 @@ export default function CreateTicketPage() {
     </div>
   );
 }
-
-    
