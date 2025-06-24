@@ -43,7 +43,6 @@ export const USER_NAV_LINKS: NavItem[] = [
    { label: 'Help', href: '/app/help', icon: LifeBuoy, roles: ALL_ROLES, disabled: true },
 ];
 
-export const TICKET_REASONS = ['Login Issue', 'Payment Failed', 'Software Bug', 'How-to Question', 'Service Outage', 'Missing Items'];
 export const TICKET_STATUSES: string[] = ['Open', 'On Hold', 'Resolved', 'Closed'];
 export const TICKET_CATEGORIES: string[] = ['Technical', 'Billing', 'General Inquiry'];
 export const TICKET_TYPES: string[] = ['Issue', 'Question', 'Request'];

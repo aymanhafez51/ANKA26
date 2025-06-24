@@ -14,12 +14,10 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription }
 import { triageTicket } from '@/ai/flows/ticket-triage';
 import { useAuth } from '@/contexts/AuthContext';
 import { Loader2, Save, Wand2, History, ExternalLink, ShieldAlert } from 'lucide-react';
-import { TICKET_REASONS } from '@/config/site';
 import { useToast } from '@/hooks/use-toast';
 import { db, storage } from '@/lib/firebase';
 import { collection, serverTimestamp, doc, setDoc, query, orderBy, onSnapshot, where, getDocs, Timestamp, runTransaction } from 'firebase/firestore';
-import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import type { Ticket, TicketAttachment } from '@/types';
+import type { Ticket, TicketAttachment, CTIMapping } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
 import { format } from 'date-fns';
@@ -70,6 +68,8 @@ export default function CreateTicketPage() {
   const [types, setTypes] = useState<string[]>([]);
   const [sources, setSources] = useState<string[]>([]);
   const [serviceProducts, setServiceProducts] = useState<string[]>([]);
+  const [ctiMappings, setCtiMappings] = useState<CTIMapping[]>([]);
+  const [ticketReasons, setTicketReasons] = useState<string[]>([]);
 
   const form = useForm<TicketFormValues>({
     resolver: zodResolver(ticketFormSchema),
@@ -156,12 +156,30 @@ export default function CreateTicketPage() {
             return () => {};
         }
     };
+    
+    const ctiUnsubscribe = onSnapshot(query(collection(db, 'ctiMappings'), orderBy('reason', 'asc')), (snapshot) => {
+        const mappings: CTIMapping[] = [];
+        const reasons: string[] = [];
+        snapshot.forEach((doc) => {
+            const data = doc.data();
+            const mapping = { id: doc.id, ...data } as CTIMapping;
+            mappings.push(mapping);
+            reasons.push(data.reason);
+        });
+        setCtiMappings(mappings);
+        setTicketReasons(reasons);
+    }, (error) => {
+        console.error("Error fetching CTI mappings:", error);
+        toast({ title: "Error", description: "Could not fetch CTI mappings.", variant: "destructive" });
+    });
+
 
     const unsubscribers = [
         fetchListItems('ticketCategories', setCategories),
         fetchListItems('ticketTypes', setTypes),
         fetchListItems('ticketSources', setSources),
         fetchListItems('ticketServiceProducts', setServiceProducts),
+        ctiUnsubscribe,
     ];
 
     return () => {
@@ -455,6 +473,32 @@ export default function CreateTicketPage() {
                   {form.formState.errors.description && <p className="text-destructive text-sm mt-1">{form.formState.errors.description.message}</p>}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                   <div>
+                    <Label htmlFor="reason">Reason</Label>
+                    <Controller
+                      name="reason"
+                      control={form.control}
+                      render={({ field }) => (
+                        <Select 
+                          onValueChange={(value) => {
+                            field.onChange(value);
+                            const mapping = ctiMappings.find(m => m.reason === value);
+                            if (mapping) {
+                                form.setValue('category', mapping.category, { shouldValidate: true });
+                                form.setValue('type', mapping.type, { shouldValidate: true });
+                            }
+                          }} 
+                          value={field.value || ''}
+                        >
+                          <SelectTrigger><SelectValue placeholder="Select reason" /></SelectTrigger>
+                          <SelectContent>
+                            {ticketReasons.map(reasonValue => <SelectItem key={reasonValue} value={reasonValue}>{reasonValue}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                    {form.formState.errors.reason && <p className="text-destructive text-sm mt-1">{form.formState.errors.reason.message}</p>}
+                  </div>
                   <div>
                     <Label htmlFor="category">Category</Label>
                     <Controller
@@ -486,22 +530,6 @@ export default function CreateTicketPage() {
                       )}
                     />
                     {form.formState.errors.type && <p className="text-destructive text-sm mt-1">{form.formState.errors.type.message}</p>}
-                  </div>
-                  <div>
-                    <Label htmlFor="reason">Reason</Label>
-                    <Controller
-                      name="reason"
-                      control={form.control}
-                      render={({ field }) => (
-                        <Select onValueChange={field.onChange} value={field.value || ''}>
-                          <SelectTrigger><SelectValue placeholder="Select reason" /></SelectTrigger>
-                          <SelectContent>
-                          {TICKET_REASONS.map(reasonValue => <SelectItem key={reasonValue} value={reasonValue}>{reasonValue}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      )}
-                    />
-                    {form.formState.errors.reason && <p className="text-destructive text-sm mt-1">{form.formState.errors.reason.message}</p>}
                   </div>
                   <div>
                     <Label htmlFor="source">Source</Label>
