@@ -1,14 +1,14 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Search, TicketPlus, ListFilter, FolderOpen, Inbox, Loader2, Info } from 'lucide-react';
+import { Search, TicketPlus, FolderOpen, Inbox, Loader2, Info, User as UserIcon, Users as UsersIcon, Globe } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { db } from '@/lib/firebase';
 import { collection, query, onSnapshot, orderBy, Timestamp } from 'firebase/firestore';
@@ -26,7 +26,7 @@ export default function OverviewPage() {
   const [totalUnassignedTickets, setTotalUnassignedTickets] = useState(0);
   
   const [searchQuery, setSearchQuery] = useState('');
-  const [filteredTickets, setFilteredTickets] = useState<Ticket[]>([]);
+  const [filter, setFilter] = useState<'all' | 'mine' | 'queue'>('all');
 
   useEffect(() => {
     setIsLoading(true);
@@ -61,8 +61,7 @@ export default function OverviewPage() {
         
         fetchedTickets.push(ticket);
 
-        // Calculate counts based on your definitions
-        if (ticket.status && ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
+        if (ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
           openCount++;
         }
         if (!ticket.assignedToUserId && !ticket.assignedToWorkgroupId) {
@@ -87,19 +86,28 @@ export default function OverviewPage() {
     return () => unsubscribe();
   }, [toast]);
   
-  useEffect(() => {
+  const filteredTickets = useMemo(() => {
     const lowercasedQuery = searchQuery.toLowerCase().trim();
-    if (lowercasedQuery === '') {
-        setFilteredTickets(tickets);
-    } else {
-        const results = tickets.filter(ticket =>
-            (ticket.customerPhone?.toLowerCase().includes(lowercasedQuery)) ||
-            (ticket.orderNumber?.toLowerCase().includes(lowercasedQuery)) ||
-            (ticket.id.toLowerCase().includes(lowercasedQuery))
-        );
-        setFilteredTickets(results);
-    }
-  }, [searchQuery, tickets]);
+    
+    return tickets.filter(ticket => {
+      const matchesSearch = lowercasedQuery === '' ? true :
+        (ticket.customerPhone?.toLowerCase().includes(lowercasedQuery)) ||
+        (ticket.orderNumber?.toLowerCase().includes(lowercasedQuery)) ||
+        (ticket.id.toLowerCase().includes(lowercasedQuery));
+
+      if (!matchesSearch) return false;
+
+      switch (filter) {
+        case 'mine':
+          return ticket.assignedToUserId === user?.id;
+        case 'queue':
+          return !!user?.workgroup && ticket.assignedToWorkgroupId === user.workgroup;
+        case 'all':
+        default:
+          return true;
+      }
+    });
+  }, [searchQuery, tickets, filter, user]);
 
 
   const getAssignedToDisplay = (ticket: Ticket): string => {
@@ -117,11 +125,19 @@ export default function OverviewPage() {
 
   const showEmptyState = !isLoading && filteredTickets.length === 0;
 
+  const pageTitles = {
+    all: 'All System Tickets',
+    mine: 'My Assigned Tickets',
+    queue: 'My Workgroup Queue'
+  };
+
+  const canFilter = user && (user.role === 'Supervisor' || user.role === 'CSC Agent');
+
   return (
     <div className="flex flex-col gap-6 py-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h1 className="text-3xl font-bold tracking-tight font-headline">
-          All System Open &amp; Assigned Tickets
+          {pageTitles[filter]}
         </h1>
         <div className="flex items-center gap-2">
           <div className="relative">
@@ -140,12 +156,6 @@ export default function OverviewPage() {
               Create Ticket
             </Link>
           </Button>
-          <Button asChild>
-            <Link href="/app/tickets/all">
-              <ListFilter className="mr-2 h-4 w-4" />
-              All Tickets
-            </Link>
-          </Button>
         </div>
       </div>
 
@@ -157,7 +167,7 @@ export default function OverviewPage() {
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold">{isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : totalOpenTickets}</div>
-            <p className="text-xs text-muted-foreground pt-1">Tickets not resolved or closed</p>
+            <p className="text-xs text-muted-foreground pt-1">Currently active and pending</p>
           </CardContent>
         </Card>
         <Card className="shadow-lg">
@@ -167,12 +177,30 @@ export default function OverviewPage() {
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold">{isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : totalUnassignedTickets}</div>
-            <p className="text-xs text-muted-foreground pt-1">Tickets waiting for assignment</p>
+            <p className="text-xs text-muted-foreground pt-1">Waiting for assignment</p>
           </CardContent>
         </Card>
       </div>
 
       <Card className="shadow-xl">
+        <CardHeader>
+            {canFilter && (
+                <div className="flex items-center gap-2 border-b pb-4 mb-4 flex-wrap">
+                    <Button variant={filter === 'all' ? 'default' : 'outline'} onClick={() => setFilter('all')}>
+                        <Globe className="mr-2 h-4 w-4" /> All Tickets
+                    </Button>
+                    <Button variant={filter === 'mine' ? 'default' : 'outline'} onClick={() => setFilter('mine')}>
+                        <UserIcon className="mr-2 h-4 w-4" /> My Tickets
+                    </Button>
+                    {user?.workgroup && (
+                        <Button variant={filter === 'queue' ? 'default' : 'outline'} onClick={() => setFilter('queue')}>
+                            <UsersIcon className="mr-2 h-4 w-4" /> My Queue
+                        </Button>
+                    )}
+                </div>
+            )}
+            <CardTitle>Ticket List ({filteredTickets.length})</CardTitle>
+        </CardHeader>
         <CardContent className="p-0">
           {isLoading && tickets.length === 0 ? (
              <div className="flex justify-center items-center h-60">
@@ -181,8 +209,8 @@ export default function OverviewPage() {
           ) : showEmptyState ? (
             <div className="flex flex-col items-center justify-center h-60 border-2 border-dashed rounded-md">
               <Info className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-muted-foreground text-lg">{searchQuery ? 'No Tickets Found' : 'No tickets in the system.'}</p>
-              <p className="text-muted-foreground text-sm">{searchQuery ? `Your search for "${searchQuery}" did not return any results.` : 'Newly created tickets will appear here.'}</p>
+              <p className="text-muted-foreground text-lg">{searchQuery ? 'No Tickets Found' : 'No tickets in this view.'}</p>
+              <p className="text-muted-foreground text-sm">{searchQuery ? `Your search for "${searchQuery}" did not return any results.` : 'Try a different filter or create a new ticket.'}</p>
             </div>
           ) : (
             <Table>
