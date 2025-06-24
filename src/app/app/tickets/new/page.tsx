@@ -167,7 +167,7 @@ export default function CreateTicketPage() {
             reasons.push(data.reason);
         });
         setCtiMappings(mappings);
-        setTicketReasons(reasons);
+        setTicketReasons([...new Set(reasons)]);
     }, (error) => {
         console.error("Error fetching CTI mappings:", error);
         toast({ title: "Error", description: "Could not fetch CTI mappings.", variant: "destructive" });
@@ -700,3 +700,5 @@ export default function CreateTicketPage() {
     </div>
   );
 }
+
+    
