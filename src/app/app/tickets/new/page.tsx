@@ -21,7 +21,6 @@ import type { Ticket, TicketAttachment, CTIMapping } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
 import { format } from 'date-fns';
-import { Switch } from '@/components/ui/switch';
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE_MB = 5;
@@ -48,7 +47,6 @@ const ticketFormSchema = z.object({
   serviceProduct: z.string().min(1, 'Service/Product is required'),
   address: z.string().optional(),
   attachments: z.array(fileSchema).max(MAX_FILES, `You can upload a maximum of ${MAX_FILES} files.`).optional(),
-  assignToMe: z.boolean().optional(),
 });
 
 type TicketFormValues = z.infer<typeof ticketFormSchema>;
@@ -65,6 +63,7 @@ export default function CreateTicketPage() {
   const [searchedPhone, setSearchedPhone] = useState<string | null>(null);
 
   const [categories, setCategories] = useState<string[]>([]);
+  const [types, setTypes] = useState<string[]>([]);
   const [sources, setSources] = useState<string[]>([]);
   const [serviceProducts, setServiceProducts] = useState<string[]>([]);
   const [ctiMappings, setCtiMappings] = useState<CTIMapping[]>([]);
@@ -84,12 +83,17 @@ export default function CreateTicketPage() {
       serviceProduct: '',
       address: '',
       attachments: [],
-      assignToMe: false,
     },
   });
 
   const selectedCategory = form.watch('category');
   const selectedType = form.watch('type');
+  const selectedReason = form.watch('reason');
+  const customerPhoneValue = form.watch('customerPhone');
+
+  const availableCategories = useMemo(() => {
+    return [...new Set(ctiMappings.map(m => m.category))].sort();
+  }, [ctiMappings]);
 
   const availableTypes = useMemo(() => {
     if (!selectedCategory) return [];
@@ -101,8 +105,35 @@ export default function CreateTicketPage() {
     return [...new Set(ctiMappings.filter(m => m.category === selectedCategory && m.type === selectedType).map(m => m.reason))].sort();
   }, [selectedCategory, selectedType, ctiMappings]);
 
+  useEffect(() => {
+    if (selectedReason) {
+      const mapping = ctiMappings.find(m => m.reason === selectedReason);
+      if (mapping && (form.getValues('category') !== mapping.category || form.getValues('type') !== mapping.type)) {
+        form.setValue('category', mapping.category, { shouldValidate: true });
+        form.setValue('type', mapping.type, { shouldValidate: true });
+      }
+    }
+  }, [selectedReason, ctiMappings, form]);
+  
+  useEffect(() => {
+    if (selectedCategory && availableTypes.length > 0) {
+      const currentType = form.getValues('type');
+      if (currentType && !availableTypes.includes(currentType)) {
+        form.setValue('type', '');
+        form.setValue('reason', '');
+      }
+    }
+  }, [selectedCategory, availableTypes, form]);
 
-  const customerPhoneValue = form.watch('customerPhone');
+  useEffect(() => {
+    if (selectedType && availableReasons.length > 0) {
+      const currentReason = form.getValues('reason');
+      if (currentReason && !availableReasons.includes(currentReason)) {
+        form.setValue('reason', '');
+      }
+    }
+  }, [selectedType, availableReasons, form]);
+
 
   const fetchPreviousTickets = useCallback(async (phone: string) => {
     if (!phone || phone.trim().length < 5) {
@@ -145,7 +176,7 @@ export default function CreateTicketPage() {
   useEffect(() => {
     const debounceTimer = setTimeout(() => {
       fetchPreviousTickets(customerPhoneValue);
-    }, 500); // 500ms debounce
+    }, 500);
 
     return () => clearTimeout(debounceTimer);
   }, [customerPhoneValue, fetchPreviousTickets]);
@@ -177,8 +208,6 @@ export default function CreateTicketPage() {
             mappings.push(mapping);
         });
         setCtiMappings(mappings);
-        const uniqueCategories = [...new Set(mappings.map(m => m.category))].sort();
-        setCategories(uniqueCategories);
     }, (error) => {
         console.error("Error fetching CTI mappings:", error);
         toast({ title: "Error", description: "Could not fetch CTI mappings.", variant: "destructive" });
@@ -274,8 +303,8 @@ export default function CreateTicketPage() {
     setAttachedFilesClient(updatedFiles);
     form.setValue("attachments", updatedFiles, { shouldValidate: true });
   };
-
-  const onSubmit = async (data: TicketFormValues) => {
+  
+  const createTicketLogic = async (data: TicketFormValues, assignToMe: boolean) => {
     if (!user) {
       toast({ title: 'Authentication Error', description: 'User not found. Please log in.', variant: 'destructive' });
       return;
@@ -366,8 +395,8 @@ export default function CreateTicketPage() {
         priority: 'Medium',
         slaStatus: null,
         history: [],
-        assignedToUserId: data.assignToMe ? user.id : null,
-        assignedToUserName: data.assignToMe ? user.name : null,
+        assignedToUserId: assignToMe ? user.id : null,
+        assignedToUserName: assignToMe ? user.name : null,
         assignedToWorkgroupId: null,
       };
 
@@ -390,6 +419,24 @@ export default function CreateTicketPage() {
       });
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const onSubmit = async (data: TicketFormValues) => {
+    await createTicketLogic(data, false);
+  };
+  
+  const handleRegisterAndAssign = async () => {
+    const isValid = await form.trigger();
+    if (isValid) {
+      const data = form.getValues();
+      await createTicketLogic(data, true);
+    } else {
+        toast({
+            title: "Validation Error",
+            description: "Please fill out all required fields before submitting.",
+            variant: "destructive"
+        });
     }
   };
 
@@ -419,7 +466,8 @@ export default function CreateTicketPage() {
       </div>
     );
   }
-
+  
+  const canAssignToSelf = user && ['CSC Agent', 'Supervisor'].includes(user.role);
 
   return (
     <div className="py-8 space-y-6">
@@ -497,7 +545,7 @@ export default function CreateTicketPage() {
                         >
                           <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
                           <SelectContent>
-                            {categories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
+                            {availableCategories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       )}
@@ -529,7 +577,7 @@ export default function CreateTicketPage() {
                   </div>
                   <div>
                     <Label htmlFor="reason">Reason</Label>
-                    <Controller
+                     <Controller
                       name="reason"
                       control={form.control}
                       render={({ field }) => (
@@ -586,28 +634,6 @@ export default function CreateTicketPage() {
                   </div>
                 </div>
               </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-lg">Assignment</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <div className="flex items-center space-x-2">
-                        <Controller
-                            name="assignToMe"
-                            control={form.control}
-                            render={({ field }) => (
-                                <Switch
-                                    id="assignToMe"
-                                    checked={field.value ?? false}
-                                    onCheckedChange={field.onChange}
-                                />
-                            )}
-                        />
-                        <Label htmlFor="assignToMe">Assign this ticket to me upon creation</Label>
-                    </div>
-                </CardContent>
             </Card>
 
             <Card>
@@ -711,10 +737,16 @@ export default function CreateTicketPage() {
           <Button type="button" variant="outline" onClick={() => { form.reset(); setAttachedFilesClient([]); }} disabled={isSubmitting}>
               Reset Form
           </Button>
-          <Button type="submit" form="ticketForm" disabled={isSubmitting || isAiLoading} className="min-w-[180px]">
-          {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-          Register Ticket
+          <Button type="submit" form="ticketForm" disabled={isSubmitting || isAiLoading} className="min-w-[150px]">
+            {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+            Register
           </Button>
+          {canAssignToSelf && (
+            <Button type="button" onClick={handleRegisterAndAssign} disabled={isSubmitting || isAiLoading} className="min-w-[240px]">
+                {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                Register and Assign to Me
+            </Button>
+          )}
       </CardFooter>
     </div>
   );
