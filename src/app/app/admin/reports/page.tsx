@@ -171,7 +171,7 @@ export default function ReportsPage() {
 
   const categoryData = useMemo(() => processDataForChart(filteredTickets, 'category'), [filteredTickets]);
   const typeData = useMemo(() => processDataForChart(filteredTickets, 'type'), [filteredTickets]);
-  const reasonData = useMemo(() => processDataForChart(filteredTickets, 'reason', 10), [filteredTickets]);
+  const reasonData = useMemo(() => processDataForChart(filteredTickets, 'reason'), [filteredTickets]);
 
   const barChartConfig = { count: { label: "Tickets", color: "hsl(var(--primary))" } };
 
@@ -253,7 +253,7 @@ export default function ReportsPage() {
     <Card className="shadow-xl">
       <CardHeader>
         <CardTitle className="flex items-center"><BarChart2 className="mr-2 h-5 w-5 text-primary" /> {title}</CardTitle>
-        <CardDescription>Breakdown of the top 10 ticket reasons for {filteredTickets.length} closed tickets. Click a bar to filter.</CardDescription>
+        <CardDescription>Breakdown of all ticket reasons for {filteredTickets.length} closed tickets. Click a bar to filter.</CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
@@ -323,7 +323,7 @@ export default function ReportsPage() {
         </Card>
       )}
 
-      {renderColumnChart("Top 10 Reasons", reasonData, 'reason', 'hsl(var(--chart-4))')}
+      {renderColumnChart("Tickets by Reason", reasonData, 'reason', 'hsl(var(--chart-4))')}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="shadow-lg">
