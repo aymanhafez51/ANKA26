@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -13,15 +14,32 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
-import { Loader2, Calendar as CalendarIcon, Download, PieChart as PieChartIcon, Info } from 'lucide-react';
+import { Loader2, Calendar as CalendarIcon, Download, PieChart as PieChartIcon, Info, BarChart2, FilterX, X as XIcon } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 
-const COLORS = {
-  Satisfied: 'hsl(var(--chart-2))', // Greenish
-  'Not Satisfied': 'hsl(var(--destructive))', // Red
-  'Not Reachable': 'hsl(var(--chart-4))', // Yellowish
-  Unspecified: 'hsl(var(--muted))', // Grey
+const SATISFACTION_COLORS = {
+  Satisfied: 'hsl(var(--chart-2))',
+  'Not Satisfied': 'hsl(var(--destructive))',
+  'Not Reachable': 'hsl(var(--chart-4))',
+  Unspecified: 'hsl(var(--muted))',
+};
+
+const SLA_COLORS = {
+    'On Track': 'hsl(var(--chart-2))',
+    'At Risk': 'hsl(var(--chart-4))',
+    'Breached': 'hsl(var(--destructive))',
+    'Met': 'hsl(var(--chart-1))',
+     'N/A': 'hsl(var(--muted))',
+}
+
+type FilterState = {
+    category: string | null;
+    type: string | null;
+    reason: string | null;
+    slaStatus: string | null;
+    customerSatisfaction: string | null;
 };
 
 export default function ReportsPage() {
@@ -32,27 +50,29 @@ export default function ReportsPage() {
     from: subDays(new Date(), 30),
     to: new Date(),
   });
+  const [filters, setFilters] = useState<FilterState>({
+    category: null,
+    type: null,
+    reason: null,
+    slaStatus: null,
+    customerSatisfaction: null,
+  });
 
   useEffect(() => {
     setIsLoading(true);
     const ticketsCollectionRef = collection(db, 'tickets');
-    const q = query(
-      ticketsCollectionRef,
-      where('status', '==', 'Closed'),
-      orderBy('closedAt', 'desc')
-    );
+    const q = query(ticketsCollectionRef, where('status', '==', 'Closed'), orderBy('closedAt', 'desc'));
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const fetchedTickets: Ticket[] = [];
-      snapshot.forEach((doc) => {
+      const fetchedTickets: Ticket[] = snapshot.docs.map(doc => {
         const data = doc.data();
-        fetchedTickets.push({
+        return {
           id: doc.id,
           ...data,
           createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : data.createdAt,
           closedAt: data.closedAt instanceof Timestamp ? data.closedAt.toDate().toISOString() : data.closedAt,
           resolvedAt: data.resolvedAt instanceof Timestamp ? data.resolvedAt.toDate().toISOString() : data.resolvedAt,
-        } as Ticket);
+        } as Ticket;
       });
       setTickets(fetchedTickets);
       setIsLoading(false);
@@ -66,75 +86,94 @@ export default function ReportsPage() {
   }, [toast]);
 
   const filteredTickets = useMemo(() => {
-    if (!date?.from || !date?.to) return tickets;
+    if (!date?.from || !date?.to) return [];
     const start = startOfDay(date.from);
     const end = endOfDay(date.to);
+
     return tickets.filter(ticket => {
       if (!ticket.closedAt) return false;
       const closedDate = new Date(ticket.closedAt);
-      return isWithinInterval(closedDate, { start, end });
-    });
-  }, [tickets, date]);
+      if (!isWithinInterval(closedDate, { start, end })) return false;
 
-  const feedbackMetrics = useMemo(() => {
-    const counts: Record<CustomerSatisfactionStatus | 'Unspecified', number> = {
-      'Satisfied': 0,
-      'Not Satisfied': 0,
-      'Not Reachable': 0,
-      'Unspecified': 0,
-       null: 0,
-    };
-
-    filteredTickets.forEach(ticket => {
       const satisfaction = ticket.customerSatisfaction || 'Unspecified';
-      if (satisfaction in counts) {
-        counts[satisfaction]++;
-      } else {
-        counts.Unspecified++;
-      }
+      const slaStatus = ticket.slaStatus || 'N/A';
+      if (filters.customerSatisfaction && satisfaction !== filters.customerSatisfaction) return false;
+      if (filters.slaStatus && slaStatus !== filters.slaStatus) return false;
+      if (filters.category && ticket.category !== filters.category) return false;
+      if (filters.type && ticket.type !== filters.type) return false;
+      if (filters.reason && ticket.reason !== filters.reason) return false;
+
+      return true;
     });
+  }, [tickets, date, filters]);
+
+  const handleFilterChange = (filterType: keyof FilterState, value: string) => {
+    setFilters(prev => ({
+      ...prev,
+      [filterType]: prev[filterType] === value ? null : value,
+    }));
+  };
+  
+  const resetFilters = () => {
+    setFilters({ category: null, type: null, reason: null, slaStatus: null, customerSatisfaction: null });
+  };
+  
+  const activeFilters = Object.entries(filters).filter(([, value]) => value !== null);
+
+  const processDataForChart = (data: Ticket[], key: keyof Ticket, limit?: number) => {
+    const counts = data.reduce((acc, ticket) => {
+      const value = (ticket[key] as string) || 'N/A';
+      acc[value] = (acc[value] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+
+    let sorted = Object.entries(counts)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count);
+
+    if (limit) {
+      sorted = sorted.slice(0, limit);
+    }
+    return sorted;
+  };
+
+  const satisfactionData = useMemo(() => {
+    const counts = filteredTickets.reduce((acc, ticket) => {
+        const status = ticket.customerSatisfaction || 'Unspecified';
+        acc[status] = (acc[status] || 0) + 1;
+        return acc;
+    }, {} as Record<string, number>);
 
     return Object.entries(counts)
-      .filter(([key]) => key !== 'null' && counts[key as keyof typeof counts] > 0)
-      .map(([name, value]) => ({
-        name,
-        value,
-        fill: COLORS[name as keyof typeof COLORS],
-      }));
+        .filter(([name, value]) => value > 0)
+        .map(([name, value]) => ({
+            name,
+            value,
+            fill: SATISFACTION_COLORS[name as keyof typeof SATISFACTION_COLORS],
+        }));
   }, [filteredTickets]);
+  
+  const slaData = useMemo(() => processDataForChart(filteredTickets, 'slaStatus'), [filteredTickets]);
+  const categoryData = useMemo(() => processDataForChart(filteredTickets, 'category'), [filteredTickets]);
+  const typeData = useMemo(() => processDataForChart(filteredTickets, 'type'), [filteredTickets]);
+  const reasonData = useMemo(() => processDataForChart(filteredTickets, 'reason', 10), [filteredTickets]);
 
-  const chartConfig = useMemo(() => {
-    const config: any = {};
-    feedbackMetrics.forEach(metric => {
-      config[metric.name] = { label: metric.name, color: metric.fill };
-    });
-    return config;
-  }, [feedbackMetrics]);
-
+  const barChartConfig = { count: { label: "Tickets", color: "hsl(var(--primary))" } };
 
   const handleExportCSV = useCallback(() => {
     if (filteredTickets.length === 0) {
-      toast({ title: 'No data to export', description: 'There are no tickets in the selected date range.' });
+      toast({ title: 'No data to export', description: 'There are no tickets matching the current filters.' });
       return;
     }
-
-    const headers = [
-      'Ticket ID', 'Created At', 'Resolved At', 'Closed At',
-      'Customer Name', 'Customer Phone', 'Reason', 'Category', 'Type',
-      'Closer Feedback', 'Customer Satisfaction'
-    ];
-
+    const headers = ['Ticket ID', 'Created At', 'Resolved At', 'Closed At', 'Customer Name', 'Customer Phone', 'Reason', 'Category', 'Type', 'Closer Feedback', 'Customer Satisfaction', 'SLA Status'];
     const escapeCSV = (field: any): string => {
         if (field === null || field === undefined) return '""';
         const str = String(field);
-        // If the string contains a comma, double quote, or newline, wrap it in double quotes.
         if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-            // Escape any existing double quotes by doubling them up.
             return `"${str.replace(/"/g, '""')}"`;
         }
         return `"${str}"`;
     };
-
     const csvRows = [headers.join(',')];
     filteredTickets.forEach(ticket => {
       const row = [
@@ -149,10 +188,10 @@ export default function ReportsPage() {
         escapeCSV(ticket.type),
         escapeCSV(ticket.closerFeedback),
         escapeCSV(ticket.customerSatisfaction),
+        escapeCSV(ticket.slaStatus),
       ];
       csvRows.push(row.join(','));
     });
-
     const csvString = csvRows.join('\n');
     const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -165,6 +204,35 @@ export default function ReportsPage() {
     toast({ title: 'Export Successful', description: `${filteredTickets.length} records exported.` });
   }, [filteredTickets, toast]);
 
+  const renderBarChart = (title: string, data: {name: string, count: number}[], filterKey: keyof FilterState, color: string) => (
+    <Card className="shadow-lg">
+      <CardHeader>
+        <CardTitle className="flex items-center"><BarChart2 className="mr-2 h-5 w-5 text-primary" /> {title}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="flex justify-center items-center h-64"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>
+        ) : data.length > 0 ? (
+          <div className="h-64 w-full">
+            <ChartContainer config={barChartConfig} className="h-full w-full">
+              <BarChart data={data} layout="vertical" margin={{ left: 20, right: 20 }}>
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                <XAxis type="number" allowDecimals={false} />
+                <YAxis dataKey="name" type="category" width={100} tick={{ fontSize: 12 }} />
+                <Tooltip content={<ChartTooltipContent />} />
+                <Bar dataKey="count" radius={4} style={{ cursor: 'pointer' }} onClick={(d) => handleFilterChange(filterKey, d.name)} fill={color} />
+              </BarChart>
+            </ChartContainer>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center h-64 border-2 border-dashed rounded-md">
+            <Info className="h-10 w-10 text-muted-foreground mb-3" />
+            <p className="text-muted-foreground">No data for this chart.</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
 
   return (
     <div className="space-y-6 py-8">
@@ -173,87 +241,97 @@ export default function ReportsPage() {
           <h1 className="text-3xl font-bold tracking-tight font-headline">Feedback & Export Reports</h1>
           <p className="text-muted-foreground">Analyze customer feedback for closed tickets and export data.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
             <Popover>
-                <PopoverTrigger asChild>
+              <PopoverTrigger asChild>
                 <Button id="date" variant="outline" className={cn("w-[300px] justify-start text-left font-normal", !date && "text-muted-foreground")}>
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {date?.from ? (
-                    date.to ? ( <> {format(date.from, "LLL dd, y")} - {format(date.to, "LLL dd, y")} </> ) : ( format(date.from, "LLL dd, y") )
-                    ) : ( <span>Pick a date</span> )}
+                    {date?.from ? (date.to ? (<> {format(date.from, "LLL dd, y")} - {format(date.to, "LLL dd, y")} </>) : (format(date.from, "LLL dd, y"))) : (<span>Pick a date</span>)}
                 </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="end">
-                <Calendar
-                    initialFocus
-                    mode="range"
-                    defaultMonth={date?.from}
-                    selected={date}
-                    onSelect={setDate}
-                    numberOfMonths={2}
-                />
-                </PopoverContent>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="end"><Calendar initialFocus mode="range" defaultMonth={date?.from} selected={date} onSelect={setDate} numberOfMonths={2} /></PopoverContent>
             </Popover>
-            <Button onClick={handleExportCSV} disabled={isLoading || filteredTickets.length === 0}>
-                <Download className="mr-2 h-4 w-4" /> Export to CSV
-            </Button>
+            <Button onClick={handleExportCSV} disabled={isLoading || filteredTickets.length === 0}><Download className="mr-2 h-4 w-4" /> Export to CSV</Button>
         </div>
       </div>
+      
+      {activeFilters.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base flex items-center gap-2">
+                <FilterX className="h-5 w-5" /> Active Filters
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2 items-center">
+            {activeFilters.map(([key, value]) => (
+              <Badge key={key} variant="secondary" className="text-sm py-1 pl-3 pr-1">
+                <span className="font-normal mr-1">{key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}:</span>
+                <span className="font-semibold">{value}</span>
+                <button onClick={() => handleFilterChange(key as keyof FilterState, value as string)} className="ml-2 rounded-full hover:bg-muted p-0.5">
+                    <XIcon className="h-3 w-3" />
+                </button>
+              </Badge>
+            ))}
+            <Button variant="ghost" size="sm" onClick={resetFilters} className="text-destructive hover:text-destructive">Reset All</Button>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="shadow-xl">
         <CardHeader>
           <CardTitle className="flex items-center"><PieChartIcon className="mr-2 h-5 w-5 text-primary" /> Customer Feedback Overview</CardTitle>
-          <CardDescription>Breakdown of customer satisfaction for {filteredTickets.length} closed tickets in the selected date range.</CardDescription>
+          <CardDescription>Breakdown of customer satisfaction for {filteredTickets.length} closed tickets in the selected date range. Click a slice to filter.</CardDescription>
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <div className="flex justify-center items-center h-80">
-                <Loader2 className="h-12 w-12 animate-spin text-primary" />
-            </div>
-          ) : feedbackMetrics.length > 0 ? (
+            <div className="flex justify-center items-center h-80"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>
+          ) : satisfactionData.length > 0 ? (
             <div className="h-80 w-full">
-                <ChartContainer config={chartConfig} className="h-full w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                        <Tooltip content={<ChartTooltipContent nameKey="name" hideLabel />} />
-                        <Pie
-                            data={feedbackMetrics}
-                            dataKey="value"
-                            nameKey="name"
-                            cx="50%"
-                            cy="50%"
-                            outerRadius={120}
-                            labelLine={false}
-                            label={({ cx, cy, midAngle, innerRadius, outerRadius, percent, index }) => {
-                                const RADIAN = Math.PI / 180;
-                                const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
-                                const x = cx + radius * Math.cos(-midAngle * RADIAN);
-                                const y = cy + radius * Math.sin(-midAngle * RADIAN);
-                                return (
-                                <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central">
-                                    {`${(percent * 100).toFixed(0)}%`}
-                                </text>
-                                );
-                            }}
-                        >
-                            {feedbackMetrics.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={entry.fill} />
-                            ))}
-                        </Pie>
-                        <Legend />
-                        </PieChart>
-                    </ResponsiveContainer>
-                </ChartContainer>
+              <ChartContainer config={{}} className="h-full w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Tooltip content={<ChartTooltipContent nameKey="name" hideLabel />} />
+                    <Pie
+                      data={satisfactionData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      outerRadius={120}
+                      labelLine={false}
+                      label={({ cx, cy, midAngle, innerRadius, outerRadius, percent }) => {
+                        const RADIAN = Math.PI / 180;
+                        const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
+                        const x = cx + radius * Math.cos(-midAngle * RADIAN);
+                        const y = cy + radius * Math.sin(-midAngle * RADIAN);
+                        return <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central">{`${(percent * 100).toFixed(0)}%`}</text>;
+                      }}
+                      style={{ cursor: 'pointer' }}
+                      onClick={(data) => handleFilterChange('customerSatisfaction', data.name)}
+                    >
+                      {satisfactionData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.fill} />)}
+                    </Pie>
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </ChartContainer>
             </div>
           ) : (
              <div className="flex flex-col items-center justify-center h-80 border-2 border-dashed rounded-md">
                 <Info className="h-12 w-12 text-muted-foreground mb-4" />
                 <p className="text-muted-foreground text-lg">No Feedback Data Available</p>
-                <p className="text-muted-foreground text-sm">There are no closed tickets with feedback in the selected date range.</p>
+                <p className="text-muted-foreground text-sm">There are no closed tickets with feedback for the current filters.</p>
             </div>
           )}
         </CardContent>
       </Card>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {renderBarChart("Tickets by SLA Status", slaData, 'slaStatus', 'hsl(var(--chart-1))')}
+        {renderBarChart("Tickets by Category", categoryData, 'category', 'hsl(var(--chart-2))')}
+        {renderBarChart("Tickets by Type", typeData, 'type', 'hsl(var(--chart-3))')}
+        {renderBarChart("Top 10 Reasons", reasonData, 'reason', 'hsl(var(--chart-4))')}
+      </div>
     </div>
   );
 }
