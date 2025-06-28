@@ -39,6 +39,7 @@ export default function ReportsPage() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [ctiMappings, setCtiMappings] = useState<CTIMapping[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<'closed' | 'open' | 'all'>('closed');
   const [date, setDate] = useState<DateRange | undefined>({
     from: subDays(new Date(), 30),
     to: new Date(),
@@ -54,7 +55,15 @@ export default function ReportsPage() {
   useEffect(() => {
     setIsLoading(true);
     const ticketsCollectionRef = collection(db, 'tickets');
-    const q = query(ticketsCollectionRef, where('status', '==', 'Closed'), orderBy('closedAt', 'desc'));
+    let q;
+
+    if (statusFilter === 'closed') {
+        q = query(ticketsCollectionRef, where('status', '==', 'Closed'), orderBy('closedAt', 'desc'));
+    } else if (statusFilter === 'open') {
+        q = query(ticketsCollectionRef, where('status', 'not-in', ['Resolved', 'Closed']), orderBy('createdAt', 'desc'));
+    } else { // 'all'
+        q = query(ticketsCollectionRef, orderBy('createdAt', 'desc'));
+    }
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const fetchedTickets: Ticket[] = snapshot.docs.map(doc => {
@@ -86,7 +95,7 @@ export default function ReportsPage() {
         unsubscribe();
         ctiUnsubscribe();
     }
-  }, [toast]);
+  }, [toast, statusFilter]);
 
   const filteredTickets = useMemo(() => {
     if (!date?.from || !date?.to) return [];
@@ -94,9 +103,16 @@ export default function ReportsPage() {
     const end = endOfDay(date.to);
 
     return tickets.filter(ticket => {
-      if (!ticket.closedAt) return false;
-      const closedDate = new Date(ticket.closedAt);
-      if (!isWithinInterval(closedDate, { start, end })) return false;
+        let dateToFilter: Date | null = null;
+        if (statusFilter === 'closed') {
+            if (!ticket.closedAt) return false;
+            dateToFilter = new Date(ticket.closedAt);
+        } else {
+            if (!ticket.createdAt) return false;
+            dateToFilter = new Date(ticket.createdAt);
+        }
+
+        if (!isWithinInterval(dateToFilter, { start, end })) return false;
 
       const satisfaction = ticket.customerSatisfaction || 'Unspecified';
       if (filters.customerSatisfaction && satisfaction !== filters.customerSatisfaction) return false;
@@ -112,7 +128,7 @@ export default function ReportsPage() {
 
       return true;
     });
-  }, [tickets, date, filters]);
+  }, [tickets, date, filters, statusFilter]);
 
   const handleFilterChange = (filterType: keyof FilterState, value: string) => {
     setFilters(prev => ({
@@ -269,7 +285,7 @@ export default function ReportsPage() {
     <Card className="shadow-xl">
       <CardHeader>
         <CardTitle className="flex items-center"><BarChart2 className="mr-2 h-5 w-5 text-primary" /> {title}</CardTitle>
-        <CardDescription>Breakdown of all ticket reasons for {filteredTickets.length} closed tickets. Click a bar to filter.</CardDescription>
+        <CardDescription>Breakdown of all ticket reasons for {filteredTickets.length} tickets. Click a bar to filter.</CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
@@ -300,8 +316,8 @@ export default function ReportsPage() {
     <div className="space-y-6 py-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight font-headline">Feedback & Export Reports</h1>
-          <p className="text-muted-foreground">Analyze customer feedback for closed tickets and export data.</p>
+          <h1 className="text-3xl font-bold tracking-tight font-headline">Ticket Analysis & Export Reports</h1>
+          <p className="text-muted-foreground">Analyze ticket data, trends, and export for offline use.</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
             <Popover>
@@ -317,27 +333,35 @@ export default function ReportsPage() {
         </div>
       </div>
       
-      {activeFilters.length > 0 && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2">
-                <FilterX className="h-5 w-5" /> Active Filters
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2 items-center">
-            {activeFilters.map(([key, value]) => (
-              <Badge key={key} variant="secondary" className="text-sm py-1 pl-3 pr-1">
-                <span className="font-normal mr-1">{key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}:</span>
-                <span className="font-semibold">{value}</span>
-                <button onClick={() => handleFilterChange(key as keyof FilterState, value as string)} className="ml-2 rounded-full hover:bg-muted p-0.5">
-                    <XIcon className="h-3 w-3" />
-                </button>
-              </Badge>
-            ))}
-            <Button variant="ghost" size="sm" onClick={resetFilters} className="text-destructive hover:text-destructive">Reset All</Button>
-          </CardContent>
-        </Card>
-      )}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div className="flex items-center gap-2">
+                <Button variant={statusFilter === 'closed' ? 'default' : 'outline'} onClick={() => setStatusFilter('closed')}>Closed Tickets</Button>
+                <Button variant={statusFilter === 'open' ? 'default' : 'outline'} onClick={() => setStatusFilter('open')}>Open Tickets</Button>
+                <Button variant={statusFilter === 'all' ? 'default' : 'outline'} onClick={() => setStatusFilter('all')}>All Tickets</Button>
+            </div>
+            {activeFilters.length > 0 && (
+                <Card>
+                    <CardHeader className="pb-2 pt-2">
+                        <CardTitle className="text-base flex items-center gap-2">
+                            <FilterX className="h-5 w-5" /> Active Filters
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="flex flex-wrap gap-2 items-center pb-2">
+                        {activeFilters.map(([key, value]) => (
+                        <Badge key={key} variant="secondary" className="text-sm py-1 pl-3 pr-1">
+                            <span className="font-normal mr-1">{key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())}:</span>
+                            <span className="font-semibold">{value}</span>
+                            <button onClick={() => handleFilterChange(key as keyof FilterState, value as string)} className="ml-2 rounded-full hover:bg-muted p-0.5">
+                                <XIcon className="h-3 w-3" />
+                            </button>
+                        </Badge>
+                        ))}
+                        <Button variant="ghost" size="sm" onClick={resetFilters} className="text-destructive hover:text-destructive">Reset All</Button>
+                    </CardContent>
+                </Card>
+            )}
+        </div>
+
 
       {renderColumnChart("Tickets by Reason", reasonData, 'reason', 'hsl(var(--chart-4))')}
 
