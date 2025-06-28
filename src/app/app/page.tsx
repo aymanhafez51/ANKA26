@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { BarChart as BarChartIcon, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell, Loader2 } from 'lucide-react';
 import { Bar, BarChart, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
@@ -15,6 +15,9 @@ import type { Ticket } from '@/types';
 import { format, formatDistanceToNow, isToday, subDays, startOfDay } from 'date-fns';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
+
 
 interface ChartDataPoint {
   date: string;
@@ -78,6 +81,13 @@ export default function DashboardPage() {
 
     return data;
   }, [tickets]);
+
+  const myOpenTickets = useMemo(() => {
+    if (!user) return [];
+    return tickets
+        .filter(ticket => ticket.assignedToUserId === user.id && ticket.status !== 'Resolved' && ticket.status !== 'Closed')
+        .slice(0, 5); // Display max 5 on dashboard
+  }, [tickets, user]);
   
   const chartConfig = {
       created: {
@@ -302,14 +312,47 @@ export default function DashboardPage() {
             <CardTitle>My Open Tickets</CardTitle>
             <CardDescription>A quick view of your currently open tickets.</CardDescription>
           </CardHeader>
-          <CardContent>
-            <div className="h-[200px] flex items-center justify-center bg-muted/50 rounded-md">
-               <p className="text-muted-foreground">Ticket table will be displayed here. No open tickets found.</p>
-            </div>
-             <Button variant="outline" className="mt-4 w-full" asChild>
-                <Link href="/app/tickets/my-created">View all my tickets</Link>
-            </Button>
+          <CardContent className="p-0">
+            {isLoading ? (
+                <div className="p-6">
+                    <Skeleton className="h-24 w-full" />
+                </div>
+            ) : myOpenTickets.length > 0 ? (
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Ticket ID</TableHead>
+                            <TableHead>Customer</TableHead>
+                            <TableHead className="text-right">Reason</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {myOpenTickets.map((ticket) => (
+                            <TableRow key={ticket.id}>
+                                <TableCell>
+                                    <Button variant="link" asChild className="p-0 h-auto">
+                                        <Link href={`/app/tickets/${ticket.id}`} className="hover:underline">
+                                            <Badge variant="default">{ticket.id}</Badge>
+                                        </Link>
+                                    </Button>
+                                </TableCell>
+                                <TableCell className="font-medium">{ticket.customerName}</TableCell>
+                                <TableCell className="text-right">{ticket.reason}</TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            ) : (
+                <div className="h-[150px] flex items-center justify-center text-center p-6">
+                    <p className="text-muted-foreground">You have no open tickets assigned to you.</p>
+                </div>
+            )}
           </CardContent>
+          <CardFooter className="border-t pt-4 mt-0">
+             <Button variant="outline" className="w-full" asChild>
+                <Link href="/app/overview">View Full Queue</Link>
+            </Button>
+          </CardFooter>
         </Card>
     </div>
   );
