@@ -1,23 +1,32 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { BarChart, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell, Loader2 } from 'lucide-react';
+import { Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
-import Image from 'next/image';
 import { db } from '@/lib/firebase';
 import { collection, query, onSnapshot, where, Timestamp } from 'firebase/firestore';
 import type { Ticket } from '@/types';
-import { formatDistanceToNow, isToday } from 'date-fns';
+import { format, formatDistanceToNow, isToday, subDays, startOfDay } from 'date-fns';
 import { useNotifications } from '@/contexts/NotificationContext';
+import { Skeleton } from '@/components/ui/skeleton';
+
+interface ChartDataPoint {
+  date: string;
+  created: number;
+  resolved: number;
+}
 
 export default function DashboardPage() {
   const { user } = useAuth();
   const { notifications } = useNotifications();
   const [isLoading, setIsLoading] = useState(true);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
   const [metrics, setMetrics] = useState({
     myActionableQueue: 0,
     totalOpenTickets: 0,
@@ -27,6 +36,60 @@ export default function DashboardPage() {
   });
 
   const recentNotifications = notifications.slice(0, 5);
+  
+  const chartData = useMemo(() => {
+    const last7Days = Array.from({ length: 7 }).map((_, i) => {
+        const d = subDays(new Date(), i);
+        return format(d, 'MMM d');
+    }).reverse();
+
+    const data: ChartDataPoint[] = last7Days.map(day => ({
+        date: day,
+        created: 0,
+        resolved: 0,
+    }));
+
+    tickets.forEach(ticket => {
+        const sevenDaysAgo = startOfDay(subDays(new Date(), 6));
+
+        if (ticket.createdAt) {
+            const createdAtDate = ticket.createdAt instanceof Timestamp ? ticket.createdAt.toDate() : new Date(ticket.createdAt as string);
+            if (createdAtDate >= sevenDaysAgo) {
+                const formattedDate = format(createdAtDate, 'MMM d');
+                const dayData = data.find(d => d.date === formattedDate);
+                if (dayData) {
+                    dayData.created++;
+                }
+            }
+        }
+        
+        const resolvedOrClosedAt = ticket.resolvedAt || ticket.closedAt;
+        if (resolvedOrClosedAt) {
+            const resolvedAtDate = resolvedOrClosedAt instanceof Timestamp ? resolvedOrClosedAt.toDate() : new Date(resolvedOrClosedAt as string);
+            if (resolvedAtDate >= sevenDaysAgo) {
+                const formattedDate = format(resolvedAtDate, 'MMM d');
+                const dayData = data.find(d => d.date === formattedDate);
+                if (dayData) {
+                    dayData.resolved++;
+                }
+            }
+        }
+    });
+
+    return data;
+  }, [tickets]);
+  
+  const chartConfig = {
+      created: {
+          label: 'Created',
+          color: 'hsl(var(--primary))',
+      },
+      resolved: {
+          label: 'Resolved',
+          color: 'hsl(var(--chart-2))',
+      },
+  };
+
 
   useEffect(() => {
     if (!user) {
@@ -44,9 +107,12 @@ export default function DashboardPage() {
       let ticketsClosedTodayCount = 0;
       let slaAtRiskCount = 0;
       let overdueTicketsCount = 0;
+      
+      const fetchedTickets: Ticket[] = [];
 
       querySnapshot.forEach((doc) => {
-        const ticket = doc.data() as Ticket;
+        const ticket = { id: doc.id, ...doc.data() } as Ticket;
+        fetchedTickets.push(ticket);
 
         // My Actionable Queue
         if (ticket.assignedToUserId === user.id && ticket.status && ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
@@ -59,8 +125,9 @@ export default function DashboardPage() {
         }
         
         // Tickets Closed Today
-        if (ticket.status === 'Closed' && ticket.closedAt) {
-          const closedDate = ticket.closedAt instanceof Timestamp ? ticket.closedAt.toDate() : new Date(ticket.closedAt as string);
+        const closedOrResolvedDate = ticket.closedAt || ticket.resolvedAt;
+        if ((ticket.status === 'Closed' || ticket.status === 'Resolved') && closedOrResolvedDate) {
+          const closedDate = closedOrResolvedDate instanceof Timestamp ? closedOrResolvedDate.toDate() : new Date(closedOrResolvedDate as string);
           if (isToday(closedDate)) {
             ticketsClosedTodayCount++;
           }
@@ -77,6 +144,7 @@ export default function DashboardPage() {
         }
       });
       
+      setTickets(fetchedTickets);
       setMetrics({
         myActionableQueue: myActionableQueueCount,
         totalOpenTickets: totalOpenTicketsCount,
@@ -157,13 +225,32 @@ export default function DashboardPage() {
         <Card className="shadow-lg">
           <CardHeader>
             <CardTitle>Ticket Volume Overview</CardTitle>
-            <CardDescription>Recent trends in ticket creation and resolution.</CardDescription>
+            <CardDescription>Created vs. Resolved tickets in the last 7 days.</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-[300px] flex items-center justify-center bg-muted/50 rounded-md">
-              <Image src="https://placehold.co/600x300.png" alt="Ticket Volume Chart Placeholder" data-ai-hint="line chart" width={600} height={300} className="object-cover rounded-md" />
-            </div>
-            <p className="text-sm text-muted-foreground mt-2 text-center">Ticket volume chart will be displayed here.</p>
+             {isLoading ? (
+                <div className="h-[300px] flex items-center justify-center">
+                    <Skeleton className="h-full w-full" />
+                </div>
+             ) : (
+                <ChartContainer config={chartConfig} className="h-[300px] w-full">
+                    <BarChart data={chartData} accessibilityLayer>
+                        <CartesianGrid vertical={false} />
+                        <XAxis
+                            dataKey="date"
+                            tickLine={false}
+                            axisLine={false}
+                            tickMargin={8}
+                            tickFormatter={(value) => value.slice(0, 6)}
+                        />
+                         <YAxis allowDecimals={false} tickLine={false} axisLine={false} />
+                        <ChartTooltip content={<ChartTooltipContent />} />
+                        <Legend />
+                        <Bar dataKey="created" fill="var(--color-created)" radius={4} />
+                        <Bar dataKey="resolved" fill="var(--color-resolved)" radius={4} />
+                    </BarChart>
+                </ChartContainer>
+             )}
           </CardContent>
         </Card>
         <Card className="shadow-lg">
