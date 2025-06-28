@@ -7,7 +7,7 @@ import { subDays, format, isWithinInterval, startOfDay, endOfDay } from 'date-fn
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot, orderBy, Timestamp } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import type { Ticket, CustomerSatisfactionStatus } from '@/types';
+import type { Ticket, CTIMapping } from '@/types';
 import { cn } from '@/lib/utils';
 
 import { Button } from '@/components/ui/button';
@@ -26,14 +26,6 @@ const SATISFACTION_COLORS = {
   Unspecified: 'hsl(var(--muted))',
 };
 
-const SLA_COLORS = {
-    'On Track': 'hsl(var(--chart-2))',
-    'At Risk': 'hsl(var(--chart-4))',
-    'Breached': 'hsl(var(--destructive))',
-    'Met': 'hsl(var(--chart-1))',
-     'N/A': 'hsl(var(--muted))',
-}
-
 type FilterState = {
     category: string | null;
     type: string | null;
@@ -45,6 +37,7 @@ type FilterState = {
 export default function ReportsPage() {
   const { toast } = useToast();
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [ctiMappings, setCtiMappings] = useState<CTIMapping[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [date, setDate] = useState<DateRange | undefined>({
     from: subDays(new Date(), 30),
@@ -82,7 +75,17 @@ export default function ReportsPage() {
       setIsLoading(false);
     });
 
-    return () => unsubscribe();
+    const ctiUnsubscribe = onSnapshot(collection(db, 'ctiMappings'), (snapshot) => {
+        setCtiMappings(snapshot.docs.map(doc => doc.data() as CTIMapping));
+    }, (error) => {
+        console.error("Error fetching CTI mappings:", error);
+        toast({ title: "Error", description: "Could not fetch CTI mappings.", variant: "destructive" });
+    });
+
+    return () => {
+        unsubscribe();
+        ctiUnsubscribe();
+    }
   }, [toast]);
 
   const filteredTickets = useMemo(() => {
@@ -124,22 +127,35 @@ export default function ReportsPage() {
   
   const activeFilters = Object.entries(filters).filter(([, value]) => value !== null);
 
-  const processDataForChart = (data: Ticket[], key: keyof Ticket, limit?: number) => {
-    const counts = data.reduce((acc, ticket) => {
-      const value = (ticket[key] as string) || 'N/A';
-      acc[value] = (acc[value] || 0) + 1;
+  const generateCtiChartData = useCallback((
+    targetKey: 'category' | 'type' | 'reason',
+    ticketsData: Ticket[],
+    allMappings: CTIMapping[],
+    activeFilters: FilterState
+  ) => {
+    const domainMappings = allMappings.filter(m => {
+      if (targetKey !== 'category' && activeFilters.category && m.category !== activeFilters.category) return false;
+      if (targetKey !== 'type' && activeFilters.type && m.type !== activeFilters.type) return false;
+      if (targetKey !== 'reason' && activeFilters.reason && m.reason !== activeFilters.reason) return false;
+      return true;
+    });
+    const domain = [...new Set(domainMappings.map(m => m[targetKey]))];
+
+    const counts = ticketsData.reduce((acc, ticket) => {
+      const value = ticket[targetKey] as string;
+      if (value) {
+        acc[value] = (acc[value] || 0) + 1;
+      }
       return acc;
     }, {} as Record<string, number>);
 
-    let sorted = Object.entries(counts)
-      .map(([name, count]) => ({ name, count }))
+    return domain
+      .map(name => ({
+        name,
+        count: counts[name] || 0,
+      }))
       .sort((a, b) => b.count - a.count);
-
-    if (limit) {
-      sorted = sorted.slice(0, limit);
-    }
-    return sorted;
-  };
+  }, []);
 
   const satisfactionData = useMemo(() => {
     const counts = filteredTickets.reduce((acc, ticket) => {
@@ -169,9 +185,9 @@ export default function ReportsPage() {
         .sort((a, b) => b.count - a.count);
   }, [filteredTickets]);
 
-  const categoryData = useMemo(() => processDataForChart(filteredTickets, 'category'), [filteredTickets]);
-  const typeData = useMemo(() => processDataForChart(filteredTickets, 'type'), [filteredTickets]);
-  const reasonData = useMemo(() => processDataForChart(filteredTickets, 'reason'), [filteredTickets]);
+  const categoryData = useMemo(() => generateCtiChartData('category', filteredTickets, ctiMappings, filters), [generateCtiChartData, filteredTickets, ctiMappings, filters]);
+  const typeData = useMemo(() => generateCtiChartData('type', filteredTickets, ctiMappings, filters), [generateCtiChartData, filteredTickets, ctiMappings, filters]);
+  const reasonData = useMemo(() => generateCtiChartData('reason', filteredTickets, ctiMappings, filters), [generateCtiChartData, filteredTickets, ctiMappings, filters]);
 
   const barChartConfig = { count: { label: "Tickets", color: "hsl(var(--primary))" } };
 
