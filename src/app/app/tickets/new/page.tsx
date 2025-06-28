@@ -223,10 +223,15 @@ export default function CreateTicketPage() {
     setIsAiLoading(true);
     setAiSuggestions(null);
     try {
-      const allReasons = [...new Set(ctiMappings.map(m => m.reason))];
+      const mappingsForAI = ctiMappings.map(m => ({
+        category: m.category,
+        type: m.type,
+        reason: m.reason,
+      }));
+
       const result = await triageTicket({ 
         description: currentDescription,
-        reasons: allReasons,
+        ctiMappings: mappingsForAI,
       });
       setAiSuggestions(result);
       toast({
@@ -781,5 +786,3 @@ export default function CreateTicketPage() {
     </div>
   );
 }
-
-    
