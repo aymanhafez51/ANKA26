@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { doc, getDoc, updateDoc, arrayUnion, serverTimestamp, Timestamp, collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, arrayUnion, serverTimestamp, Timestamp, collection, query, where, orderBy, onSnapshot, getDocs, addDoc } from 'firebase/firestore';
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -77,6 +77,50 @@ const resolutionFeedbackSchema = z.object({
   closerFeedback: z.string().optional(),
 });
 type ResolutionFeedbackFormValues = z.infer<typeof resolutionFeedbackSchema>;
+
+async function createTicketUpdateNotification(
+  ticketId: string,
+  ticketData: Ticket,
+  author: AppUser,
+  message: string,
+) {
+  try {
+    const notifiedUserIds = new Set<string>();
+    const createNotificationPayload = {
+      title: `Update on Ticket ${ticketId}`,
+      description: message,
+      link: `/app/tickets/${ticketId}`,
+      type: 'ticket' as const,
+    };
+
+    if (ticketData.assignedToUserId && ticketData.assignedToUserId !== author.id) {
+      notifiedUserIds.add(ticketData.assignedToUserId);
+    }
+
+    if (ticketData.assignedToWorkgroupId) {
+      const usersInWorkgroupQuery = query(collection(db, 'users'), where('workgroup', '==', ticketData.assignedToWorkgroupId));
+      const querySnapshot = await getDocs(usersInWorkgroupQuery);
+      querySnapshot.forEach((doc) => {
+        const memberId = doc.id;
+        if (memberId !== author.id) {
+          notifiedUserIds.add(memberId);
+        }
+      });
+    }
+
+    for (const userId of notifiedUserIds) {
+      await addDoc(collection(db, 'notifications'), {
+        ...createNotificationPayload,
+        userId: userId,
+        isRead: false,
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    console.error("Error creating ticket update notification:", error);
+    // Optionally toast an error to the user who triggered it, though they may not care.
+  }
+}
 
 
 export default function TicketDetailPage() {
@@ -296,19 +340,23 @@ export default function TicketDetailPage() {
 
       if (uploadedAttachments.length > 0) {
         const ticketDocRef = doc(db, 'tickets', ticket.id);
+        const historyComment = `Attached file(s): ${historyEntryContent.join(', ')}`;
         await updateDoc(ticketDocRef, {
           attachments: arrayUnion(...uploadedAttachments),
           history: arrayUnion({
             id: crypto.randomUUID(),
             userId: user.id,
             userName: user.name,
-            comment: `Attached file(s): ${historyEntryContent.join(', ')}`,
+            comment: historyComment,
             createdAt: new Date().toISOString(),
             isInternal: false,
             type: 'attachment_added',
           }),
           updatedAt: serverTimestamp(),
         });
+
+        await createTicketUpdateNotification(ticket.id, ticket, user, `${user.name} added attachments.`);
+
         toast({ title: 'Attachments Added', description: 'New attachments have been added to the ticket.' });
         attachmentForm.reset();
         setAttachedFilesClient([]);
@@ -343,15 +391,23 @@ export default function TicketDetailPage() {
       assignedToWorkgroupId: null, // Exclusive assignment
       updatedAt: serverTimestamp(),
     };
+    
+    const updatedTicketData: Ticket = {
+      ...ticket,
+      assignedToUserId: updates.assignedToUserId,
+      assignedToUserName: updates.assignedToUserName,
+      assignedToWorkgroupId: updates.assignedToWorkgroupId,
+    };
 
     const oldAssignee = ticket.assignedToUserName || `Workgroup: ${ticket.assignedToWorkgroupId}` || 'Unassigned';
     const newAssignee = newAgent?.name || 'Unassigned';
+    const historyComment = `Assignment changed from ${oldAssignee} to ${newAssignee}.`;
 
     const historyEntry = {
       id: crypto.randomUUID(),
       userId: user.id,
       userName: user.name,
-      comment: `Assignment changed from ${oldAssignee} to ${newAssignee}.`,
+      comment: historyComment,
       createdAt: new Date().toISOString(),
       isInternal: true,
       type: 'assignment_change' as const,
@@ -360,6 +416,10 @@ export default function TicketDetailPage() {
 
     try {
       await updateDoc(ticketDocRef, updates);
+      
+      const notificationMessage = `Ticket assigned to ${newAssignee} by ${user.name}.`;
+      await createTicketUpdateNotification(ticket.id, updatedTicketData, user, notificationMessage);
+      
       toast({ title: 'Agent Assigned', description: `Ticket assigned to ${newAssignee}.` });
       fetchTicket();
     } catch (error) {
@@ -388,7 +448,9 @@ export default function TicketDetailPage() {
     const ticketDocRef = doc(db, 'tickets', ticket.id);
     const updates: { [key: string]: any } = { updatedAt: serverTimestamp() };
     const historyEntries: TicketComment[] = [];
-    const changesMade: string[] = [];
+    let notificationMessage = '';
+    
+    const updatedTicketData = { ...ticket };
 
     if (data.comment && data.comment.trim() !== '') {
       historyEntries.push({
@@ -400,41 +462,48 @@ export default function TicketDetailPage() {
         isInternal: false,
         type: 'comment',
       });
-      changesMade.push('comment added');
+      notificationMessage = `${user.name} commented: "${data.comment.trim()}"`;
     }
 
     if (data.updateType === 'Resolve' && ticket.status !== 'Resolved') {
       updates.status = 'Resolved' as TicketStatus;
       updates.resolvedAt = serverTimestamp();
+      updatedTicketData.status = updates.status;
+      const statusComment = `Status changed from ${ticket.status} to Resolved.`;
       historyEntries.push({
         id: crypto.randomUUID(),
         userId: user.id,
         userName: user.name,
-        comment: `Status changed from ${ticket.status} to Resolved.`,
+        comment: statusComment,
         createdAt: new Date().toISOString(),
         isInternal: true,
         type: 'status_change',
       });
-      changesMade.push(`status set to Resolved`);
+      notificationMessage = notificationMessage ? notificationMessage : statusComment;
     }
     
     if (workgroupAssignmentChanged) {
         updates.assignedToWorkgroupId = data.assignedToWorkgroupId || null;
         updates.assignedToUserId = null;
         updates.assignedToUserName = null;
+        updatedTicketData.assignedToWorkgroupId = updates.assignedToWorkgroupId;
+        updatedTicketData.assignedToUserId = null;
+        updatedTicketData.assignedToUserName = null;
+
 
         const oldAssignee = ticket.assignedToUserName || `Workgroup: ${ticket.assignedToWorkgroupId}` || 'Unassigned';
         const newWorkgroup = data.assignedToWorkgroupId || 'Unassigned';
+        const workgroupComment = `Assignment changed from ${oldAssignee} to Workgroup: ${newWorkgroup}.`;
         historyEntries.push({
             id: crypto.randomUUID(),
             userId: user.id,
             userName: user.name,
-            comment: `Assignment changed from ${oldAssignee} to Workgroup: ${newWorkgroup}.`,
+            comment: workgroupComment,
             createdAt: new Date().toISOString(),
             isInternal: true,
             type: 'assignment_change',
         });
-        changesMade.push(`workgroup assigned to ${newWorkgroup}`);
+        notificationMessage = notificationMessage ? notificationMessage : workgroupComment;
     }
 
     try {
@@ -443,7 +512,13 @@ export default function TicketDetailPage() {
           updates.history = arrayUnion(...historyEntries);
         }
         await updateDoc(ticketDocRef, updates);
-        toast({ title: 'Ticket Updated', description: `The following updates were made: ${changesMade.join(', ')}.` });
+
+        if(!notificationMessage) {
+            notificationMessage = `${user.name} updated ticket ${ticket.id}`;
+        }
+        await createTicketUpdateNotification(ticket.id, updatedTicketData, user, notificationMessage);
+
+        toast({ title: 'Ticket Updated', description: 'Your update has been saved.' });
       }
 
       actionsForm.reset({ 
@@ -468,6 +543,7 @@ export default function TicketDetailPage() {
     setIsSubmittingResolution(true);
     const ticketDocRef = doc(db, 'tickets', ticketId);
 
+    const resolutionComment = `Ticket closed. Satisfaction: ${data.customerSatisfaction}. Feedback: ${data.closerFeedback || 'N/A'}`;
     const updates:any = {
       status: 'Closed' as TicketStatus,
       customerSatisfaction: data.customerSatisfaction,
@@ -478,7 +554,7 @@ export default function TicketDetailPage() {
         id: crypto.randomUUID(),
         userId: user.id,
         userName: user.name,
-        comment: `Ticket closed. Satisfaction: ${data.customerSatisfaction}. Feedback: ${data.closerFeedback || 'N/A'}`,
+        comment: resolutionComment,
         createdAt: new Date().toISOString(),
         isInternal: true,
         type: 'status_change' as const,
@@ -487,6 +563,10 @@ export default function TicketDetailPage() {
 
     try {
       await updateDoc(ticketDocRef, updates);
+
+      const notificationMessage = `Ticket ${ticket.id} was closed by ${user.name}.`;
+      await createTicketUpdateNotification(ticket.id, ticket, user, notificationMessage);
+
       toast({ title: 'Ticket Closed', description: 'Feedback has been saved and the ticket is now closed.' });
       fetchTicket();
     } catch (error) {

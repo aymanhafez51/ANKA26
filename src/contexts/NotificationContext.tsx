@@ -1,59 +1,93 @@
 
 'use client';
 
-import type { Notification } from '@/types';
-import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
+import type { Notification as NotificationType } from '@/types';
+import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { db } from '@/lib/firebase';
+import { collection, query, where, onSnapshot, orderBy, doc, updateDoc, writeBatch } from 'firebase/firestore';
 
 interface NotificationContextType {
-  notifications: Notification[];
+  notifications: NotificationType[];
   unreadCount: number;
-  addNotification: (notification: Omit<Notification, 'id' | 'createdAt' | 'isRead'>) => void;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
-  clearNotifications: () => void;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 
-// Mock notifications have been removed.
-const mockNotifications: Notification[] = [];
-
-
 export const NotificationProvider = ({ children }: { children: React.ReactNode }) => {
-  const [notifications, setNotifications] = useState<Notification[]>(mockNotifications);
+  const { user } = useAuth();
+  const [notifications, setNotifications] = useState<NotificationType[]>([]);
+
+  useEffect(() => {
+    if (!user) {
+      setNotifications([]);
+      return;
+    }
+
+    const notificationsRef = collection(db, 'notifications');
+    const q = query(
+      notificationsRef,
+      where('userId', '==', user.id),
+      orderBy('createdAt', 'desc')
+    );
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const fetchedNotifications: NotificationType[] = snapshot.docs.map(doc => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          ...data,
+          createdAt: data.createdAt?.toDate().toISOString() || new Date().toISOString(),
+        } as NotificationType;
+      });
+      setNotifications(fetchedNotifications);
+    }, (error) => {
+        console.error("Error fetching notifications:", error);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
 
   const unreadCount = useMemo(() => notifications.filter(n => !n.isRead).length, [notifications]);
 
-  const addNotification = useCallback((notificationData: Omit<Notification, 'id' | 'createdAt' | 'isRead'>) => {
-    const newNotification: Notification = {
-      ...notificationData,
-      id: String(Date.now() + Math.random()), // Simple unique ID
-      createdAt: new Date().toISOString(),
-      isRead: false,
-    };
-    setNotifications(prev => [newNotification, ...prev]);
-  }, []);
+  const markAsRead = useCallback(async (id: string) => {
+    const notification = notifications.find(n => n.id === id);
+    if (notification && !notification.isRead) {
+      const notificationRef = doc(db, 'notifications', id);
+      try {
+        await updateDoc(notificationRef, { isRead: true });
+        // Snapshot listener will update state
+      } catch (error) {
+        console.error("Error marking notification as read:", error);
+      }
+    }
+  }, [notifications]);
 
-  const markAsRead = useCallback((id: string) => {
-    setNotifications(prev => prev.map(n => (n.id === id ? { ...n, isRead: true } : n)));
-  }, []);
+  const markAllAsRead = useCallback(async () => {
+    const unreadNotifications = notifications.filter(n => !n.isRead);
+    if (unreadNotifications.length === 0) return;
 
-  const markAllAsRead = useCallback(() => {
-    setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
-  }, []);
+    const batch = writeBatch(db);
+    unreadNotifications.forEach(notification => {
+      const notificationRef = doc(db, 'notifications', notification.id);
+      batch.update(notificationRef, { isRead: true });
+    });
 
-  const clearNotifications = useCallback(() => {
-    setNotifications([]);
-  }, []);
+    try {
+      await batch.commit();
+    } catch (error) {
+      console.error("Error marking all notifications as read:", error);
+    }
+  }, [notifications]);
   
   const contextValue = useMemo(() => ({
     notifications,
     unreadCount,
-    addNotification,
     markAsRead,
     markAllAsRead,
-    clearNotifications,
-  }), [notifications, unreadCount, addNotification, markAsRead, markAllAsRead, clearNotifications]);
+  }), [notifications, unreadCount, markAsRead, markAllAsRead]);
 
   return (
     <NotificationContext.Provider value={contextValue}>

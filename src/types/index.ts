@@ -80,9 +80,10 @@ export interface Ticket {
 
 export interface Notification {
   id: string;
+  userId: string; // ID of the user this notification is for
   title: string;
   description: string;
-  createdAt: string; // ISO date string
+  createdAt: any; // Firestore ServerTimestamp on write, string (ISO) on read
   isRead: boolean;
   link?: string;
   type: 'ticket' | 'system' | 'user';
