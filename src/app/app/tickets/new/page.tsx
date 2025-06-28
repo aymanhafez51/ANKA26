@@ -325,8 +325,9 @@ export default function CreateTicketPage() {
         const counterDoc = await transaction.get(counterRef);
 
         let newTicketNumber = 1;
-        if (counterDoc.exists()) {
-          newTicketNumber = counterDoc.data().currentNumber + 1;
+        const counterData = counterDoc.data();
+        if (counterDoc.exists() && counterData && typeof counterData.currentNumber === 'number') {
+          newTicketNumber = counterData.currentNumber + 1;
         }
 
         transaction.set(counterRef, { currentNumber: newTicketNumber }, { merge: true });
