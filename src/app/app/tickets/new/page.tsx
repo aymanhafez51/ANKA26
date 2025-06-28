@@ -326,7 +326,7 @@ export default function CreateTicketPage() {
 
         let newTicketNumber = 1;
         const counterData = counterDoc.data();
-        if (counterDoc.exists() && counterData && typeof counterData.currentNumber === 'number') {
+        if (counterDoc.exists() && counterData && typeof counterData.currentNumber === 'number' && !isNaN(counterData.currentNumber)) {
           newTicketNumber = counterData.currentNumber + 1;
         }
 
@@ -677,7 +677,7 @@ export default function CreateTicketPage() {
               <CardHeader><CardTitle className="text-lg">Attachments (Optional)</CardTitle></CardHeader>
               <CardContent>
                 <div>
-                    <Label htmlFor="attachments-input">Upload Files (Max {MAX_FILES} files, up to {MAX_FILE_SIZE_MB}MB each)</Label>
+                    <Label htmlFor="attachments-input">Upload Files (Max ${MAX_FILES} files, up to ${MAX_FILE_SIZE_MB}MB each)</Label>
                     <Input
                         id="attachments-input"
                         type="file"
@@ -698,7 +698,7 @@ export default function CreateTicketPage() {
 
                     {attachedFilesClient.length > 0 && (
                         <div className="mt-2 space-y-1 text-sm">
-                            <p className="font-medium">Selected files ({attachedFilesClient.length}/{MAX_FILES}):</p>
+                            <p className="font-medium">Selected files ({attachedFilesClient.length}/${MAX_FILES}):</p>
                             {attachedFilesClient.map(file => (
                             <div key={file.name + '-' + file.lastModified} className="flex justify-between items-center p-1 bg-muted rounded">
                                 <span className="truncate max-w-[calc(100%-70px)]">{file.name} ({(file.size / (1024*1024)).toFixed(2)} MB)</span>
