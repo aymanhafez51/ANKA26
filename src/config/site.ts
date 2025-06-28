@@ -1,4 +1,3 @@
-
 import type { NavItem, Role } from '@/types';
 import { LayoutDashboard, TicketPlus, Settings, Users, Group, ListChecks, Bell, BarChart3, UserCircle, LifeBuoy, FileText, Search, Home } from 'lucide-react';
 
@@ -33,7 +32,7 @@ export const NAV_LINKS: NavItem[] = [
       { label: 'User Management', href: '/app/admin/users', icon: Users, roles: ADMIN_ROLES },
       { label: 'CTI Mappings', href: '/app/admin/cti-mappings', icon: ListChecks, roles: ADMIN_ROLES },
       { label: 'System Lists', href: '/app/admin/settings', icon: ListChecks, roles: ADMIN_ROLES },
-      { label: 'Reports', href: '/app/admin/reports', icon: BarChart3, roles: ADMIN_ROLES, disabled: true },
+      { label: 'Reports', href: '/app/admin/reports', icon: BarChart3, roles: ADMIN_ROLES },
     ],
   },
 ];
