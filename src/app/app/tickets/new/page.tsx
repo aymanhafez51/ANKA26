@@ -67,6 +67,8 @@ export default function CreateTicketPage() {
   const [sources, setSources] = useState<string[]>([]);
   const [serviceProducts, setServiceProducts] = useState<string[]>([]);
   const [ctiMappings, setCtiMappings] = useState<CTIMapping[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [types, setTypes] = useState<string[]>([]);
 
   const form = useForm<TicketFormValues>({
     resolver: zodResolver(ticketFormSchema),
@@ -86,23 +88,19 @@ export default function CreateTicketPage() {
     },
   });
 
-  const selectedCategory = form.watch('category');
-  const selectedType = form.watch('type');
   const customerPhoneValue = form.watch('customerPhone');
 
   const availableCategories = useMemo(() => {
-    return [...new Set(ctiMappings.map(m => m.category).filter(Boolean))].sort();
-  }, [ctiMappings]);
+    return categories.sort();
+  }, [categories]);
 
   const availableTypes = useMemo(() => {
-    if (!selectedCategory) return [];
-    return [...new Set(ctiMappings.filter(m => m.category === selectedCategory).map(m => m.type).filter(Boolean))].sort();
-  }, [selectedCategory, ctiMappings]);
+    return types.sort();
+  }, [types]);
 
   const availableReasons = useMemo(() => {
-    if (!selectedCategory || !selectedType) return [];
-    return [...new Set(ctiMappings.filter(m => m.category === selectedCategory && m.type === selectedType).map(m => m.reason).filter(Boolean))].sort();
-  }, [selectedCategory, selectedType, ctiMappings]);
+    return [...new Set(ctiMappings.map(m => m.reason).filter(Boolean))].sort();
+  }, [ctiMappings]);
 
 
   const fetchPreviousTickets = useCallback(async (phone: string) => {
@@ -186,6 +184,8 @@ export default function CreateTicketPage() {
     const unsubscribers = [
         fetchListItems('ticketSources', setSources),
         fetchListItems('ticketServiceProducts', setServiceProducts),
+        fetchListItems('ticketCategories', setCategories),
+        fetchListItems('ticketTypes', setTypes),
         ctiUnsubscribe,
     ];
 
@@ -240,20 +240,9 @@ export default function CreateTicketPage() {
     if (!aiSuggestions) return;
   
     const applySequentially = async () => {
-      // Step 1: Apply description and category immediately.
       form.setValue('description', aiSuggestions.rewrittenDescription, { shouldValidate: true });
       form.setValue('category', aiSuggestions.category, { shouldValidate: true });
-  
-      // Wait for the next tick of the event loop for React to re-render the 'type' dropdown
-      await new Promise(resolve => setTimeout(resolve, 50));
-  
-      // Step 2: Apply the type.
       form.setValue('type', aiSuggestions.type, { shouldValidate: true });
-  
-      // Wait again for the 'reason' dropdown to update its options.
-      await new Promise(resolve => setTimeout(resolve, 50));
-  
-      // Step 3: Apply the reason.
       form.setValue('reason', aiSuggestions.reason, { shouldValidate: true });
   
       setAiSuggestions(null);
@@ -572,14 +561,7 @@ export default function CreateTicketPage() {
                       name="category"
                       control={form.control}
                       render={({ field }) => (
-                        <Select 
-                          onValueChange={(value) => {
-                            field.onChange(value);
-                            form.setValue('type', '');
-                            form.setValue('reason', '');
-                          }} 
-                          value={field.value || ''}
-                        >
+                        <Select onValueChange={field.onChange} value={field.value || ''}>
                           <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
                           <SelectContent>
                             {availableCategories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
@@ -595,14 +577,7 @@ export default function CreateTicketPage() {
                       name="type"
                       control={form.control}
                       render={({ field }) => (
-                        <Select 
-                          onValueChange={(value) => {
-                            field.onChange(value);
-                            form.setValue('reason', '');
-                          }} 
-                          value={field.value || ''}
-                          disabled={!selectedCategory || availableTypes.length === 0}
-                        >
+                        <Select onValueChange={field.onChange} value={field.value || ''}>
                           <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
                           <SelectContent>
                             {availableTypes.map(typeValue => <SelectItem key={typeValue} value={typeValue}>{typeValue}</SelectItem>)}
@@ -618,11 +593,7 @@ export default function CreateTicketPage() {
                       name="reason"
                       control={form.control}
                       render={({ field }) => (
-                        <Select 
-                          onValueChange={field.onChange}
-                          value={field.value || ''}
-                          disabled={!selectedType || availableReasons.length === 0}
-                        >
+                        <Select onValueChange={field.onChange} value={field.value || ''}>
                           <SelectTrigger><SelectValue placeholder="Select reason" /></SelectTrigger>
                           <SelectContent>
                             {availableReasons.map(reasonValue => <SelectItem key={reasonValue} value={reasonValue}>{reasonValue}</SelectItem>)}
