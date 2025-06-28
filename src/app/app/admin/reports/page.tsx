@@ -96,9 +96,16 @@ export default function ReportsPage() {
       if (!isWithinInterval(closedDate, { start, end })) return false;
 
       const satisfaction = ticket.customerSatisfaction || 'Unspecified';
-      const slaStatus = ticket.slaStatus || 'N/A';
       if (filters.customerSatisfaction && satisfaction !== filters.customerSatisfaction) return false;
-      if (filters.slaStatus && slaStatus !== filters.slaStatus) return false;
+
+      if (filters.slaStatus) {
+        if (filters.slaStatus === 'Breached') {
+          if (ticket.slaStatus !== 'Breached') return false;
+        } else if (filters.slaStatus === 'Not Breached') {
+          if (ticket.slaStatus === 'Breached') return false;
+        }
+      }
+      
       if (filters.category && ticket.category !== filters.category) return false;
       if (filters.type && ticket.type !== filters.type) return false;
       if (filters.reason && ticket.reason !== filters.reason) return false;
@@ -153,7 +160,18 @@ export default function ReportsPage() {
         }));
   }, [filteredTickets]);
   
-  const slaData = useMemo(() => processDataForChart(filteredTickets, 'slaStatus'), [filteredTickets]);
+  const slaData = useMemo(() => {
+    const counts = filteredTickets.reduce((acc, ticket) => {
+        const status = ticket.slaStatus === 'Breached' ? 'Breached' : 'Not Breached';
+        acc[status] = (acc[status] || 0) + 1;
+        return acc;
+    }, {} as Record<string, number>);
+
+    return Object.entries(counts)
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count);
+  }, [filteredTickets]);
+
   const categoryData = useMemo(() => processDataForChart(filteredTickets, 'category'), [filteredTickets]);
   const typeData = useMemo(() => processDataForChart(filteredTickets, 'type'), [filteredTickets]);
   const reasonData = useMemo(() => processDataForChart(filteredTickets, 'reason', 10), [filteredTickets]);
