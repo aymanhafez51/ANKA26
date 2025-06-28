@@ -99,11 +99,8 @@ export default function ReportsPage() {
       if (filters.customerSatisfaction && satisfaction !== filters.customerSatisfaction) return false;
 
       if (filters.slaStatus) {
-        if (filters.slaStatus === 'Breached') {
-          if (ticket.slaStatus !== 'Breached') return false;
-        } else if (filters.slaStatus === 'Not Breached') {
-          if (ticket.slaStatus === 'Breached') return false;
-        }
+        const ticketSlaStatus = ticket.slaStatus === 'Breached' ? 'Breached' : 'Not Breached';
+        if (ticketSlaStatus !== filters.slaStatus) return false;
       }
       
       if (filters.category && ticket.category !== filters.category) return false;
@@ -252,6 +249,37 @@ export default function ReportsPage() {
     </Card>
   );
 
+  const renderColumnChart = (title: string, data: {name: string, count: number}[], filterKey: keyof FilterState, color: string) => (
+    <Card className="shadow-xl">
+      <CardHeader>
+        <CardTitle className="flex items-center"><BarChart2 className="mr-2 h-5 w-5 text-primary" /> {title}</CardTitle>
+        <CardDescription>Breakdown of the top 10 ticket reasons for {filteredTickets.length} closed tickets. Click a bar to filter.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="flex justify-center items-center h-80"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>
+        ) : data.length > 0 ? (
+          <div className="h-80 w-full">
+            <ChartContainer config={barChartConfig} className="h-full w-full">
+              <BarChart data={data} margin={{ top: 20, right: 30, left: 20, bottom: 60 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 12 }} angle={-45} textAnchor="end" interval={0} />
+                <YAxis allowDecimals={false} />
+                <Tooltip content={<ChartTooltipContent />} />
+                <Bar dataKey="count" radius={4} fill={color} style={{ cursor: 'pointer' }} onClick={(d) => handleFilterChange(filterKey, d.name)} />
+              </BarChart>
+            </ChartContainer>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center h-80 border-2 border-dashed rounded-md">
+            <Info className="h-12 w-12 text-muted-foreground mb-4" />
+            <p className="text-muted-foreground text-lg">No data for this chart.</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+
   return (
     <div className="space-y-6 py-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -295,60 +323,60 @@ export default function ReportsPage() {
         </Card>
       )}
 
-      <Card className="shadow-xl">
-        <CardHeader>
-          <CardTitle className="flex items-center"><PieChartIcon className="mr-2 h-5 w-5 text-primary" /> Customer Feedback Overview</CardTitle>
-          <CardDescription>Breakdown of customer satisfaction for {filteredTickets.length} closed tickets in the selected date range. Click a slice to filter.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="flex justify-center items-center h-80"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>
-          ) : satisfactionData.length > 0 ? (
-            <div className="h-80 w-full">
-              <ChartContainer config={{}} className="h-full w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Tooltip content={<ChartTooltipContent nameKey="name" hideLabel />} />
-                    <Pie
-                      data={satisfactionData}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      outerRadius={120}
-                      labelLine={false}
-                      label={({ cx, cy, midAngle, innerRadius, outerRadius, percent }) => {
-                        const RADIAN = Math.PI / 180;
-                        const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
-                        const x = cx + radius * Math.cos(-midAngle * RADIAN);
-                        const y = cy + radius * Math.sin(-midAngle * RADIAN);
-                        return <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central">{`${(percent * 100).toFixed(0)}%`}</text>;
-                      }}
-                      style={{ cursor: 'pointer' }}
-                      onClick={(data) => handleFilterChange('customerSatisfaction', data.name)}
-                    >
-                      {satisfactionData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.fill} />)}
-                    </Pie>
-                    <Legend />
-                  </PieChart>
-                </ResponsiveContainer>
-              </ChartContainer>
-            </div>
-          ) : (
-             <div className="flex flex-col items-center justify-center h-80 border-2 border-dashed rounded-md">
-                <Info className="h-12 w-12 text-muted-foreground mb-4" />
-                <p className="text-muted-foreground text-lg">No Feedback Data Available</p>
-                <p className="text-muted-foreground text-sm">There are no closed tickets with feedback for the current filters.</p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {renderColumnChart("Top 10 Reasons", reasonData, 'reason', 'hsl(var(--chart-4))')}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card className="shadow-lg">
+          <CardHeader>
+            <CardTitle className="flex items-center"><PieChartIcon className="mr-2 h-5 w-5 text-primary" /> Customer Feedback</CardTitle>
+            <CardDescription>Breakdown of customer satisfaction for {filteredTickets.length} tickets.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <div className="flex justify-center items-center h-64"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>
+            ) : satisfactionData.length > 0 ? (
+              <div className="h-64 w-full">
+                <ChartContainer config={{}} className="h-full w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Tooltip content={<ChartTooltipContent nameKey="name" hideLabel />} />
+                      <Pie
+                        data={satisfactionData}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        outerRadius={100}
+                        labelLine={false}
+                        label={({ cx, cy, midAngle, innerRadius, outerRadius, percent }) => {
+                          const RADIAN = Math.PI / 180;
+                          const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
+                          const x = cx + radius * Math.cos(-midAngle * RADIAN);
+                          const y = cy + radius * Math.sin(-midAngle * RADIAN);
+                          return <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central">{`${(percent * 100).toFixed(0)}%`}</text>;
+                        }}
+                        style={{ cursor: 'pointer' }}
+                        onClick={(data) => handleFilterChange('customerSatisfaction', data.name)}
+                      >
+                        {satisfactionData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.fill} />)}
+                      </Pie>
+                      <Legend />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </ChartContainer>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-64 border-2 border-dashed rounded-md">
+                  <Info className="h-10 w-10 text-muted-foreground mb-3" />
+                  <p className="text-muted-foreground">No Feedback Data</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+        
         {renderBarChart("Tickets by SLA Status", slaData, 'slaStatus', 'hsl(var(--chart-1))')}
         {renderBarChart("Tickets by Category", categoryData, 'category', 'hsl(var(--chart-2))')}
         {renderBarChart("Tickets by Type", typeData, 'type', 'hsl(var(--chart-3))')}
-        {renderBarChart("Top 10 Reasons", reasonData, 'reason', 'hsl(var(--chart-4))')}
       </div>
     </div>
   );
