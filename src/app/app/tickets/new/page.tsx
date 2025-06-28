@@ -330,7 +330,7 @@ export default function CreateTicketPage() {
         }
 
         transaction.set(counterRef, { currentNumber: newTicketNumber }, { merge: true });
-        newTicketId = `Ticket-${newTicketNumber}`;
+        newTicketId = `Ticket-${newTicketNumber.toString().padStart(5, '0')}`;
       });
 
       if (!newTicketId) {
