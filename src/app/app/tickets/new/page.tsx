@@ -21,6 +21,7 @@ import type { Ticket, TicketAttachment, CTIMapping } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
 import { format } from 'date-fns';
+import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE_MB = 5;
@@ -237,17 +238,32 @@ export default function CreateTicketPage() {
 
   const handleApplySuggestions = () => {
     if (!aiSuggestions) return;
-
-    form.setValue('description', aiSuggestions.rewrittenDescription, { shouldValidate: true });
-    form.setValue('category', aiSuggestions.category, { shouldValidate: true });
-    form.setValue('type', aiSuggestions.type, { shouldValidate: true });
-    form.setValue('reason', aiSuggestions.reason, { shouldValidate: true });
-    
-    setAiSuggestions(null);
-    toast({
+  
+    const applySequentially = async () => {
+      // Step 1: Apply description and category immediately.
+      form.setValue('description', aiSuggestions.rewrittenDescription, { shouldValidate: true });
+      form.setValue('category', aiSuggestions.category, { shouldValidate: true });
+  
+      // Wait for the next tick of the event loop for React to re-render the 'type' dropdown
+      await new Promise(resolve => setTimeout(resolve, 50));
+  
+      // Step 2: Apply the type.
+      form.setValue('type', aiSuggestions.type, { shouldValidate: true });
+  
+      // Wait again for the 'reason' dropdown to update its options.
+      await new Promise(resolve => setTimeout(resolve, 50));
+  
+      // Step 3: Apply the reason.
+      form.setValue('reason', aiSuggestions.reason, { shouldValidate: true });
+  
+      setAiSuggestions(null);
+      toast({
         title: 'Suggestions Applied',
         description: 'The form has been updated with the AI suggestions.',
-    });
+      });
+    };
+  
+    applySequentially();
   };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
