@@ -1,25 +1,33 @@
 
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Bell, CheckCheck, Mail } from 'lucide-react';
 import Link from 'next/link';
-import { formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow, subDays, isAfter } from 'date-fns';
 import { cn } from '@/lib/utils';
 
 export default function NotificationsPage() {
   const { notifications, unreadCount, markAllAsRead, markAsRead } = useNotifications();
+
+  const sevenDaysAgo = subDays(new Date(), 7);
+
+  const filteredNotifications = useMemo(() => {
+    return notifications.filter(notification => 
+      isAfter(new Date(notification.createdAt), sevenDaysAgo)
+    );
+  }, [notifications, sevenDaysAgo]);
 
   return (
     <div className="space-y-6 py-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight font-headline">Notifications</h1>
-          <p className="text-muted-foreground">View all your system notifications and updates here.</p>
+          <p className="text-muted-foreground">View your notifications from the last 7 days.</p>
         </div>
         {unreadCount > 0 && (
           <Button onClick={markAllAsRead}>
@@ -31,22 +39,22 @@ export default function NotificationsPage() {
 
       <Card className="shadow-lg">
         <CardHeader>
-          <CardTitle>All Activity</CardTitle>
+          <CardTitle>Recent Activity</CardTitle>
           <CardDescription>
-            You have {notifications.length} total notifications. {unreadCount > 0 ? `${unreadCount} are unread.` : 'All caught up!'}
+            You have {filteredNotifications.length} notifications in the last 7 days. {unreadCount > 0 ? `${unreadCount} are unread in total.` : 'All caught up!'}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {notifications.length === 0 ? (
+          {filteredNotifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-60 border-2 border-dashed rounded-md">
               <Bell className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-muted-foreground text-lg">No notifications yet.</p>
-              <p className="text-muted-foreground text-sm">Updates and alerts will appear here.</p>
+              <p className="text-muted-foreground text-lg">No notifications in the last 7 days.</p>
+              <p className="text-muted-foreground text-sm">Older updates and alerts won't appear here.</p>
             </div>
           ) : (
             <ScrollArea className="h-[calc(100vh-22rem)]">
               <div className="space-y-4 pr-4">
-                {notifications.map((notification) => (
+                {filteredNotifications.map((notification) => (
                   <Link
                     key={notification.id}
                     href={notification.link || '#'}
