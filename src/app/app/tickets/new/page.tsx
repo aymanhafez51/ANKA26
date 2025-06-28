@@ -103,21 +103,6 @@ export default function CreateTicketPage() {
     return [...new Set(ctiMappings.filter(m => m.category === selectedCategory && m.type === selectedType).map(m => m.reason))].sort();
   }, [selectedCategory, selectedType, ctiMappings]);
 
-  useEffect(() => {
-    const currentCategory = form.getValues('category');
-    if (selectedCategory && currentCategory !== selectedCategory) {
-        form.setValue('type', '');
-        form.setValue('reason', '');
-    }
-  }, [selectedCategory, form]);
-
-  useEffect(() => {
-    const currentType = form.getValues('type');
-    if (selectedType && currentType !== selectedType) {
-        form.setValue('reason', '');
-    }
-  }, [selectedType, form]);
-
 
   const fetchPreviousTickets = useCallback(async (phone: string) => {
     if (!phone || phone.trim().length < 5) {
@@ -253,10 +238,10 @@ export default function CreateTicketPage() {
   const handleApplySuggestions = () => {
     if (!aiSuggestions) return;
 
+    form.setValue('description', aiSuggestions.rewrittenDescription, { shouldValidate: true });
     form.setValue('category', aiSuggestions.category, { shouldValidate: true });
     form.setValue('type', aiSuggestions.type, { shouldValidate: true });
     form.setValue('reason', aiSuggestions.reason, { shouldValidate: true });
-    form.setValue('description', aiSuggestions.rewrittenDescription, { shouldValidate: true });
     
     setAiSuggestions(null);
     toast({
