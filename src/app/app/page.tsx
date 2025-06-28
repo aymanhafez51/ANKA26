@@ -11,10 +11,12 @@ import Image from 'next/image';
 import { db } from '@/lib/firebase';
 import { collection, query, onSnapshot, where, Timestamp } from 'firebase/firestore';
 import type { Ticket } from '@/types';
-import { isToday } from 'date-fns';
+import { formatDistanceToNow, isToday } from 'date-fns';
+import { useNotifications } from '@/contexts/NotificationContext';
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { notifications } = useNotifications();
   const [isLoading, setIsLoading] = useState(true);
   const [metrics, setMetrics] = useState({
     myActionableQueue: 0,
@@ -23,6 +25,8 @@ export default function DashboardPage() {
     slaAtRisk: 0,
     overdueTickets: 0,
   });
+
+  const recentNotifications = notifications.slice(0, 5);
 
   useEffect(() => {
     if (!user) {
@@ -169,10 +173,36 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-               <div className="text-center text-muted-foreground p-4 border-2 border-dashed rounded-md min-h-[150px] flex flex-col justify-center items-center">
-                <Bell className="mx-auto h-10 w-10 mb-2" />
-                <p>No recent activity to display.</p>
-              </div>
+               {recentNotifications.length === 0 ? (
+                <div className="text-center text-muted-foreground p-4 border-2 border-dashed rounded-md min-h-[150px] flex flex-col justify-center items-center">
+                    <Bell className="mx-auto h-10 w-10 mb-2" />
+                    <p>No recent activity to display.</p>
+                </div>
+               ) : (
+                <div className="space-y-3">
+                  {recentNotifications.map((notification) => (
+                    <Link
+                      key={notification.id}
+                      href={notification.link || '#'}
+                      className="block p-3 rounded-md hover:bg-muted/50 border"
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="font-semibold text-sm">{notification.title}</p>
+                        {!notification.isRead && (
+                          <div
+                            className="w-2 h-2 bg-primary rounded-full shrink-0"
+                            title="Unread"
+                          ></div>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground truncate">{notification.description}</p>
+                      <p className="text-xs text-muted-foreground/80 mt-1">
+                        {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true })}
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+               )}
             </div>
             <Button variant="link" className="mt-4 w-full" asChild>
                 <Link href="/app/notifications">View all activity</Link>
