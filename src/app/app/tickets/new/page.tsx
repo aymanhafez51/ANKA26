@@ -91,17 +91,17 @@ export default function CreateTicketPage() {
   const customerPhoneValue = form.watch('customerPhone');
 
   const availableCategories = useMemo(() => {
-    return [...new Set(ctiMappings.map(m => m.category))].sort();
+    return [...new Set(ctiMappings.map(m => m.category).filter(Boolean))].sort();
   }, [ctiMappings]);
 
   const availableTypes = useMemo(() => {
     if (!selectedCategory) return [];
-    return [...new Set(ctiMappings.filter(m => m.category === selectedCategory).map(m => m.type))].sort();
+    return [...new Set(ctiMappings.filter(m => m.category === selectedCategory).map(m => m.type).filter(Boolean))].sort();
   }, [selectedCategory, ctiMappings]);
 
   const availableReasons = useMemo(() => {
     if (!selectedCategory || !selectedType) return [];
-    return [...new Set(ctiMappings.filter(m => m.category === selectedCategory && m.type === selectedType).map(m => m.reason))].sort();
+    return [...new Set(ctiMappings.filter(m => m.category === selectedCategory && m.type === selectedType).map(m => m.reason).filter(Boolean))].sort();
   }, [selectedCategory, selectedType, ctiMappings]);
 
 
