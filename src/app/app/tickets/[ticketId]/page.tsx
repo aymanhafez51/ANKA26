@@ -436,7 +436,7 @@ export default function TicketDetailPage() {
       return;
     }
 
-    const workgroupAssignmentChanged = canReassign && data.assignedToWorkgroupId !== (ticket.assignedToWorkgroupId || '');
+    const workgroupAssignmentChanged = data.assignedToWorkgroupId !== (ticket.assignedToWorkgroupId || '');
     const noActionTaken = !data.comment?.trim() && !data.updateType && !workgroupAssignmentChanged;
 
     if (noActionTaken) {
@@ -806,38 +806,25 @@ export default function TicketDetailPage() {
                 <CardHeader><CardTitle className="text-xl flex items-center"><Settings2 className="mr-2 h-5 w-5 text-primary"/> Actions</CardTitle></CardHeader>
                 <CardContent>
                   <form onSubmit={actionsForm.handleSubmit(onActionSubmit)} className="space-y-4">
-                    {canReassign ? (
-                        <div>
-                          <Label htmlFor="assignedToWorkgroupId">Assign Workgroup</Label>
-                          <Controller
-                            name="assignedToWorkgroupId"
-                            control={actionsForm.control}
-                            render={({ field }) => (
-                              <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'}>
-                                <SelectTrigger id="assignedToWorkgroupId">
-                                  <SelectValue placeholder="Select workgroup..." />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="none">-- Unassign --</SelectItem>
-                                  {workgroups.map(wg => <SelectItem key={wg} value={wg}>{wg}</SelectItem>)}
-                                </SelectContent>
-                              </Select>
-                            )}
-                          />
-                           <p className="text-xs text-muted-foreground mt-1">Assigning a workgroup will remove any agent assignment.</p>
-                        </div>
-                    ) : (
-                      <div className="space-y-4">
-                          <div>
-                              <Label>Assigned Agent</Label>
-                              <Input value={ticket?.assignedToUserName || 'N/A'} disabled />
-                          </div>
-                          <div>
-                              <Label>Assigned Workgroup</Label>
-                              <Input value={ticket?.assignedToWorkgroupId || 'N/A'} disabled />
-                          </div>
-                      </div>
-                    )}
+                    <div>
+                      <Label htmlFor="assignedToWorkgroupId">Assign Workgroup</Label>
+                      <Controller
+                        name="assignedToWorkgroupId"
+                        control={actionsForm.control}
+                        render={({ field }) => (
+                          <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'}>
+                            <SelectTrigger id="assignedToWorkgroupId">
+                              <SelectValue placeholder="Select workgroup..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">-- Unassign --</SelectItem>
+                              {workgroups.map(wg => <SelectItem key={wg} value={wg}>{wg}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                       <p className="text-xs text-muted-foreground mt-1">Assigning a workgroup will remove any agent assignment.</p>
+                    </div>
                     <div>
                       <Label htmlFor="comment">Update / Comment</Label>
                       <Textarea
