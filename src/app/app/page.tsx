@@ -4,8 +4,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { BarChart, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell, Loader2 } from 'lucide-react';
-import { Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { BarChart as BarChartIcon, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell, Loader2 } from 'lucide-react';
+import { Bar, BarChart, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
@@ -163,7 +163,7 @@ export default function DashboardPage() {
 
   const metricCards = [
     { title: 'My Actionable Queue', value: metrics.myActionableQueue, icon: ListFilter, color: 'text-primary', forRoles: ['Agent', 'CSC Agent', 'Supervisor'] },
-    { title: 'Total Open Tickets', value: metrics.totalOpenTickets, icon: BarChart, color: 'text-accent', forRoles: ['Supervisor', 'Admin', 'Owner'] },
+    { title: 'Total Open Tickets', value: metrics.totalOpenTickets, icon: BarChartIcon, color: 'text-accent', forRoles: ['Supervisor', 'Admin', 'Owner'] },
     { title: 'Tickets Closed Today', value: metrics.ticketsClosedToday, icon: CheckCircle, color: 'text-green-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
     { title: 'SLA At Risk', value: metrics.slaAtRisk, icon: AlertTriangle, color: 'text-yellow-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
     { title: 'Overdue Tickets', value: metrics.overdueTickets, icon: Clock, color: 'text-destructive', forRoles: ['Supervisor', 'Admin', 'Owner'] },
