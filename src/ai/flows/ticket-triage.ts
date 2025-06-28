@@ -62,4 +62,3 @@ const triageTicketFlow = ai.defineFlow(
     return output!;
   }
 );
-```
