@@ -57,16 +57,19 @@ export default function ReportsPage() {
     const ticketsCollectionRef = collection(db, 'tickets');
     let q;
 
+    // To avoid complex queries that require manual composite indexes,
+    // we fetch a broader set of tickets and apply specific filters client-side.
     if (statusFilter === 'closed') {
+        // This query is fine and will likely use an auto-generated index or a simple composite one.
         q = query(ticketsCollectionRef, where('status', '==', 'Closed'), orderBy('closedAt', 'desc'));
-    } else if (statusFilter === 'open') {
-        q = query(ticketsCollectionRef, where('status', 'not-in', ['Resolved', 'Closed']), orderBy('createdAt', 'desc'));
-    } else { // 'all'
+    } else {
+        // Fetch all tickets and filter for 'open' or 'all' client-side.
         q = query(ticketsCollectionRef, orderBy('createdAt', 'desc'));
     }
 
+
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const fetchedTickets: Ticket[] = snapshot.docs.map(doc => {
+      let fetchedTickets: Ticket[] = snapshot.docs.map(doc => {
         const data = doc.data();
         return {
           id: doc.id,
@@ -76,11 +79,26 @@ export default function ReportsPage() {
           resolvedAt: data.resolvedAt instanceof Timestamp ? data.resolvedAt.toDate().toISOString() : data.resolvedAt,
         } as Ticket;
       });
+      
+      // Apply client-side filtering for 'open' status if needed
+      if (statusFilter === 'open') {
+        fetchedTickets = fetchedTickets.filter(ticket => ticket.status !== 'Resolved' && ticket.status !== 'Closed');
+      }
+
       setTickets(fetchedTickets);
       setIsLoading(false);
     }, (error) => {
       console.error("Error fetching reports data: ", error);
-      toast({ title: "Error", description: "Could not fetch reports data.", variant: "destructive" });
+      if (error.code === 'failed-precondition' && error.message.includes('index')) {
+          toast({
+            title: "Firestore Index Required",
+            description: "The query for this filter needs a composite index. Please create it in your Firebase Console, then refresh.",
+            variant: "destructive",
+            duration: 10000,
+          });
+      } else {
+        toast({ title: "Error", description: "Could not fetch reports data.", variant: "destructive" });
+      }
       setIsLoading(false);
     });
 
@@ -421,3 +439,5 @@ export default function ReportsPage() {
     </div>
   );
 }
+
+    
