@@ -11,9 +11,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription } from '@/components/ui/card';
-import { triageTicket } from '@/ai/flows/ticket-triage';
+import { triageTicket, TriageTicketOutput } from '@/ai/flows/ticket-triage';
 import { useAuth } from '@/contexts/AuthContext';
-import { Loader2, Save, Wand2, History, ExternalLink, ShieldAlert } from 'lucide-react';
+import { Loader2, Save, Wand2, History, ExternalLink, ShieldAlert, Sparkles } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { db, storage } from '@/lib/firebase';
 import { collection, serverTimestamp, doc, setDoc, query, orderBy, onSnapshot, where, getDocs, Timestamp, runTransaction } from 'firebase/firestore';
@@ -56,14 +56,13 @@ export default function CreateTicketPage() {
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
+  const [aiSuggestions, setAiSuggestions] = useState<TriageTicketOutput | null>(null);
   const [attachedFilesClient, setAttachedFilesClient] = useState<File[]>([]);
 
   const [previousTickets, setPreviousTickets] = useState<Ticket[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchedPhone, setSearchedPhone] = useState<string | null>(null);
 
-  const [categories, setCategories] = useState<string[]>([]);
-  const [types, setTypes] = useState<string[]>([]);
   const [sources, setSources] = useState<string[]>([]);
   const [serviceProducts, setServiceProducts] = useState<string[]>([]);
   const [ctiMappings, setCtiMappings] = useState<CTIMapping[]>([]);
@@ -88,7 +87,6 @@ export default function CreateTicketPage() {
 
   const selectedCategory = form.watch('category');
   const selectedType = form.watch('type');
-  const selectedReason = form.watch('reason');
   const customerPhoneValue = form.watch('customerPhone');
 
   const availableCategories = useMemo(() => {
@@ -106,33 +104,19 @@ export default function CreateTicketPage() {
   }, [selectedCategory, selectedType, ctiMappings]);
 
   useEffect(() => {
-    if (selectedReason) {
-      const mapping = ctiMappings.find(m => m.reason === selectedReason);
-      if (mapping && (form.getValues('category') !== mapping.category || form.getValues('type') !== mapping.type)) {
-        form.setValue('category', mapping.category, { shouldValidate: true });
-        form.setValue('type', mapping.type, { shouldValidate: true });
-      }
-    }
-  }, [selectedReason, ctiMappings, form]);
-  
-  useEffect(() => {
-    if (selectedCategory && availableTypes.length > 0) {
-      const currentType = form.getValues('type');
-      if (currentType && !availableTypes.includes(currentType)) {
+    const currentCategory = form.getValues('category');
+    if (selectedCategory && currentCategory !== selectedCategory) {
         form.setValue('type', '');
         form.setValue('reason', '');
-      }
     }
-  }, [selectedCategory, availableTypes, form]);
+  }, [selectedCategory, form]);
 
   useEffect(() => {
-    if (selectedType && availableReasons.length > 0) {
-      const currentReason = form.getValues('reason');
-      if (currentReason && !availableReasons.includes(currentReason)) {
+    const currentType = form.getValues('type');
+    if (selectedType && currentType !== selectedType) {
         form.setValue('reason', '');
-      }
     }
-  }, [selectedType, availableReasons, form]);
+  }, [selectedType, form]);
 
 
   const fetchPreviousTickets = useCallback(async (phone: string) => {
@@ -237,15 +221,17 @@ export default function CreateTicketPage() {
     }
 
     setIsAiLoading(true);
+    setAiSuggestions(null);
     try {
-      const result = await triageTicket({ description: currentDescription });
-      form.setValue('category', result.category, { shouldValidate: true });
-      form.setValue('type', result.type, { shouldValidate: true });
-      form.setValue('reason', result.reason, { shouldValidate: true });
-      form.setValue('description', result.rewrittenDescription, { shouldValidate: true });
+      const allReasons = [...new Set(ctiMappings.map(m => m.reason))];
+      const result = await triageTicket({ 
+        description: currentDescription,
+        reasons: allReasons,
+      });
+      setAiSuggestions(result);
       toast({
-        title: 'AI Suggestions Applied',
-        description: 'Form fields have been updated with AI suggestions.',
+        title: 'AI Suggestions Ready',
+        description: 'Review the suggestions below and apply them to the form.',
       });
     } catch (err) {
       console.error('AI Triage Error:', err);
@@ -257,6 +243,21 @@ export default function CreateTicketPage() {
     } finally {
       setIsAiLoading(false);
     }
+  };
+
+  const handleApplySuggestions = () => {
+    if (!aiSuggestions) return;
+
+    form.setValue('category', aiSuggestions.category, { shouldValidate: true });
+    form.setValue('type', aiSuggestions.type, { shouldValidate: true });
+    form.setValue('reason', aiSuggestions.reason, { shouldValidate: true });
+    form.setValue('description', aiSuggestions.rewrittenDescription, { shouldValidate: true });
+    
+    setAiSuggestions(null);
+    toast({
+        title: 'Suggestions Applied',
+        description: 'The form has been updated with the AI suggestions.',
+    });
   };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -528,6 +529,35 @@ export default function CreateTicketPage() {
                   <p className="text-xs text-muted-foreground mt-1">This content will be used for AI suggestions (min 20 characters).</p>
                   {form.formState.errors.description && <p className="text-destructive text-sm mt-1">{form.formState.errors.description.message}</p>}
                 </div>
+
+                {aiSuggestions && (
+                  <div className="mt-4 space-y-4 rounded-lg border bg-secondary/30 p-4">
+                      <h4 className="font-semibold text-lg flex items-center"><Sparkles className="mr-2 h-5 w-5 text-primary" /> AI Suggestions</h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                          <div>
+                              <Label>Suggested Category</Label>
+                              <p className="text-sm p-2 bg-background rounded-md">{aiSuggestions.category}</p>
+                          </div>
+                          <div>
+                              <Label>Suggested Type</Label>
+                              <p className="text-sm p-2 bg-background rounded-md">{aiSuggestions.type}</p>
+                          </div>
+                          <div>
+                              <Label>Suggested Reason</Label>
+                              <p className="text-sm p-2 bg-background rounded-md">{aiSuggestions.reason}</p>
+                          </div>
+                      </div>
+                      <div>
+                          <Label>Rewritten Description</Label>
+                          <Textarea value={aiSuggestions.rewrittenDescription} readOnly rows={5} className="bg-background" />
+                      </div>
+                      <div className="flex justify-end gap-2 pt-2">
+                          <Button type="button" variant="ghost" onClick={() => setAiSuggestions(null)}>Discard</Button>
+                          <Button type="button" onClick={handleApplySuggestions}>Apply Suggestions</Button>
+                      </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                    <div>
                     <Label htmlFor="category">Category</Label>
@@ -751,3 +781,5 @@ export default function CreateTicketPage() {
     </div>
   );
 }
+
+    

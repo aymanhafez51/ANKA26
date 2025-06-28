@@ -14,14 +14,15 @@ import {z} from 'genkit';
 
 const TriageTicketInputSchema = z.object({
   description: z.string().describe('The user-provided initial description of the ticket.'),
+  reasons: z.array(z.string()).describe('A list of valid reasons for the AI to choose from.'),
 });
 export type TriageTicketInput = z.infer<typeof TriageTicketInputSchema>;
 
 const TriageTicketOutputSchema = z.object({
   category: z.string().describe('Suggested category for the ticket.'),
   type: z.string().describe('Suggested type for the ticket.'),
-  reason: z.string().describe('Suggested reason for the ticket.'),
-  rewrittenDescription: z.string().describe('A rewritten, professional version of the ticket description.'),
+  reason: z.string().describe('Suggested reason for the ticket, chosen from the provided list.'),
+  rewrittenDescription: z.string().describe('A rewritten, professional, and English version of the ticket description.'),
 });
 export type TriageTicketOutput = z.infer<typeof TriageTicketOutputSchema>;
 
@@ -34,12 +35,19 @@ const triagePrompt = ai.definePrompt({
   input: {schema: TriageTicketInputSchema},
   output: {schema: TriageTicketOutputSchema},
   prompt: `You are an AI assistant helping to triage customer support tickets.
-  Based on the user's initial description, suggest a category, type, and reason for the ticket.
-  Also, rewrite the description to be more professional and clear.
+Your tasks are:
+1. Analyze the user's initial description. If it is not in English, translate it. Then, refine the text to be professional, clear, and concise. This will be the 'rewrittenDescription'.
+2. Based on the description, suggest a category, type, and a reason for the ticket.
+3. The 'reason' MUST be one of the following exact values. Do not invent a new one.
 
-  Initial Description: {{{description}}}
+Available reasons:
+{{#each reasons}}
+- {{{this}}}
+{{/each}}
 
-  Provide the output in JSON format.
+Initial Description: {{{description}}}
+
+Provide the output in JSON format.
   `,
 });
 
@@ -54,3 +62,4 @@ const triageTicketFlow = ai.defineFlow(
     return output!;
   }
 );
+```
