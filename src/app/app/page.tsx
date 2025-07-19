@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
-import { BarChart as BarChartIcon, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell, Loader2 } from 'lucide-react';
+import { BarChart as BarChartIcon, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell, Loader2, Inbox } from 'lucide-react';
 import { Bar, BarChart, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import Link from 'next/link';
@@ -36,6 +36,7 @@ export default function DashboardPage() {
     ticketsClosedToday: 0,
     slaAtRisk: 0,
     overdueTickets: 0,
+    unassignedTickets: 0,
   });
 
   const recentNotifications = notifications.slice(0, 5);
@@ -117,6 +118,7 @@ export default function DashboardPage() {
       let ticketsClosedTodayCount = 0;
       let slaAtRiskCount = 0;
       let overdueTicketsCount = 0;
+      let unassignedTicketsCount = 0;
       
       const fetchedTickets: Ticket[] = [];
 
@@ -152,6 +154,11 @@ export default function DashboardPage() {
         if (ticket.slaStatus === 'Breached') {
           overdueTicketsCount++;
         }
+        
+        // Unassigned Tickets
+        if ((!ticket.assignedToUserId && !ticket.assignedToWorkgroupId) && ticket.status && ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
+          unassignedTicketsCount++;
+        }
       });
       
       setTickets(fetchedTickets);
@@ -161,6 +168,7 @@ export default function DashboardPage() {
         ticketsClosedToday: ticketsClosedTodayCount,
         slaAtRisk: slaAtRiskCount,
         overdueTickets: overdueTicketsCount,
+        unassignedTickets: unassignedTicketsCount,
       });
       setIsLoading(false);
     }, (error) => {
@@ -172,12 +180,12 @@ export default function DashboardPage() {
   }, [user]);
 
   const metricCards = [
-    { title: 'My Actionable Queue', value: metrics.myActionableQueue, icon: ListFilter, color: 'text-primary', forRoles: ['Agent', 'CSC Agent', 'Supervisor'] },
+    { title: 'My Actionable Queue', value: metrics.myActionableQueue, icon: ListFilter, color: 'text-primary', forRoles: ['Agent', 'CSC Agent', 'Supervisor'], href: '/app/overview' },
     { title: 'Total Open Tickets', value: metrics.totalOpenTickets, icon: BarChartIcon, color: 'text-accent', forRoles: ['Supervisor', 'Admin', 'Owner'] },
+    { title: 'Unassigned Tickets', value: metrics.unassignedTickets, icon: Inbox, color: 'text-orange-500', forRoles: ['Admin', 'Supervisor', 'CSC Agent'], href: '/app/tickets/unassigned' },
     { title: 'Tickets Closed Today', value: metrics.ticketsClosedToday, icon: CheckCircle, color: 'text-green-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
     { title: 'SLA At Risk', value: metrics.slaAtRisk, icon: AlertTriangle, color: 'text-yellow-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
     { title: 'Overdue Tickets', value: metrics.overdueTickets, icon: Clock, color: 'text-destructive', forRoles: ['Supervisor', 'Admin', 'Owner'] },
-    { title: 'Team Performance', value: 'N/A', icon: Users, color: 'text-blue-500', forRoles: ['Supervisor'] },
   ];
 
   const userMetrics = metricCards.filter(metric => user && metric.forRoles.includes(user.role));
@@ -201,20 +209,40 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3">
-        {userMetrics.map((metric) => (
-          <Card key={metric.title} className="shadow-lg hover:shadow-xl transition-shadow duration-300">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">{metric.title}</CardTitle>
-              <metric.icon className={`h-5 w-5 ${metric.color}`} />
-            </CardHeader>
+        {userMetrics.map((metric) => {
+          const CardContentComponent = (
             <CardContent>
               <div className="text-3xl font-bold">
                 {isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : metric.value}
               </div>
               <p className="text-xs text-muted-foreground pt-1">Current status</p>
             </CardContent>
-          </Card>
-        ))}
+          );
+          
+          const CardComponent = (
+            <Card className="shadow-lg hover:shadow-xl transition-shadow duration-300">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">{metric.title}</CardTitle>
+                <metric.icon className={`h-5 w-5 ${metric.color}`} />
+              </CardHeader>
+              {CardContentComponent}
+            </Card>
+          );
+          
+          if(metric.href){
+              return (
+                <Link href={metric.href} key={metric.title}>
+                    {CardComponent}
+                </Link>
+              )
+          }
+          return (
+            <React.Fragment key={metric.title}>
+              {CardComponent}
+            </React.Fragment>
+          )
+
+        })}
          {userMetrics.length === 0 && !user && (
           <Card className="md:col-span-2 lg:col-span-3 xl:col-span-3 shadow-lg">
             <CardContent className="pt-6">
