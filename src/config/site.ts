@@ -1,5 +1,5 @@
 import type { NavItem, Role } from '@/types';
-import { LayoutDashboard, TicketPlus, Settings, Users, Group, ListChecks, Bell, BarChart3, UserCircle, LifeBuoy, FileText, Search, Home } from 'lucide-react';
+import { LayoutDashboard, TicketPlus, Settings, Users, Group, ListChecks, Bell, BarChart3, UserCircle, LifeBuoy, FileText, Search, Home, FolderOpen } from 'lucide-react';
 
 export const APP_NAME = 'ANKA Smart Flow';
 
@@ -17,6 +17,7 @@ export const NAV_LINKS: NavItem[] = [
     icon: FileText,
     roles: ALL_ROLES,
     children: [
+      { label: 'Open Tickets', href: '/app/tickets/open', icon: FolderOpen, roles: ALL_ROLES },
       { label: 'My Created Tickets', href: '/app/tickets/my-created', icon: ListChecks, roles: ALL_ROLES },
       { label: 'Unassigned Pool', href: '/app/tickets/unassigned', icon: Search, roles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
       { label: 'All Tickets', href: '/app/tickets/all', icon: ListChecks, roles: SUPERVISOR_ROLES },

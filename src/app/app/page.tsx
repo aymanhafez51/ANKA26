@@ -181,7 +181,7 @@ export default function DashboardPage() {
 
   const metricCards = [
     { title: 'My Actionable Queue', value: metrics.myActionableQueue, icon: ListFilter, color: 'text-primary', forRoles: ['Agent', 'CSC Agent', 'Supervisor'], href: '/app/overview' },
-    { title: 'Total Open Tickets', value: metrics.totalOpenTickets, icon: BarChartIcon, color: 'text-accent', forRoles: ['Supervisor', 'Admin', 'Owner'] },
+    { title: 'Total Open Tickets', value: metrics.totalOpenTickets, icon: BarChartIcon, color: 'text-accent', forRoles: ['Supervisor', 'Admin', 'Owner'], href: '/app/tickets/open' },
     { title: 'Unassigned Tickets', value: metrics.unassignedTickets, icon: Inbox, color: 'text-orange-500', forRoles: ['Admin', 'Supervisor', 'CSC Agent'], href: '/app/tickets/unassigned' },
     { title: 'Tickets Closed Today', value: metrics.ticketsClosedToday, icon: CheckCircle, color: 'text-green-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
     { title: 'SLA At Risk', value: metrics.slaAtRisk, icon: AlertTriangle, color: 'text-yellow-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
@@ -210,22 +210,18 @@ export default function DashboardPage() {
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3">
         {userMetrics.map((metric) => {
-          const CardContentComponent = (
-            <CardContent>
-              <div className="text-3xl font-bold">
-                {isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : metric.value}
-              </div>
-              <p className="text-xs text-muted-foreground pt-1">Current status</p>
-            </CardContent>
-          );
-          
           const CardComponent = (
             <Card className="shadow-lg hover:shadow-xl transition-shadow duration-300">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">{metric.title}</CardTitle>
                 <metric.icon className={`h-5 w-5 ${metric.color}`} />
               </CardHeader>
-              {CardContentComponent}
+              <CardContent>
+                <div className="text-3xl font-bold">
+                  {isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : metric.value}
+                </div>
+                <p className="text-xs text-muted-foreground pt-1">Current status</p>
+              </CardContent>
             </Card>
           );
           
