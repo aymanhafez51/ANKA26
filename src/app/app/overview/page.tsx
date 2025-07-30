@@ -3,6 +3,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,6 +20,7 @@ import { useToast } from '@/hooks/use-toast';
 export default function OverviewPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const router = useRouter();
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -228,15 +230,15 @@ export default function OverviewPage() {
               </TableHeader>
               <TableBody>
                 {filteredTickets.map((ticket) => (
-                  <TableRow key={ticket.id}>
+                  <TableRow 
+                    key={ticket.id} 
+                    onClick={() => router.push(`/app/tickets/${ticket.id}`)}
+                    className="cursor-pointer"
+                  >
                     <TableCell>
-                      <Button variant="link" asChild className="p-0 h-auto">
-                        <Link href={`/app/tickets/${ticket.id}`}>
-                          <Badge variant="default" className="font-semibold truncate hover:underline cursor-pointer">
-                            {ticket.id}
-                          </Badge>
-                        </Link>
-                      </Button>
+                      <Badge variant="default" className="font-semibold truncate">
+                        {ticket.id}
+                      </Badge>
                     </TableCell>
                     <TableCell className="font-medium">{ticket.customerName}</TableCell>
                     <TableCell className="hidden md:table-cell">{ticket.customerPhone}</TableCell>
