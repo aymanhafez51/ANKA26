@@ -21,7 +21,7 @@ import { Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { auth, db } from '@/lib/firebase';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, Timestamp } from 'firebase/firestore';
 import type { User } from '@/types';
 
 const loginFormSchema = z.object({
@@ -69,7 +69,9 @@ export default function LoginPage() {
             role: userDataFromFirestore.role,
             status: userDataFromFirestore.status,
             avatar: userDataFromFirestore.avatar,
-            createdAt: userDataFromFirestore.createdAt.toDate().toISOString(), // Convert Firestore Timestamp to ISO string
+            workgroup: userDataFromFirestore.workgroup || null,
+            location: userDataFromFirestore.location || null,
+            createdAt: userDataFromFirestore.createdAt instanceof Timestamp ? userDataFromFirestore.createdAt.toDate().toISOString() : userDataFromFirestore.createdAt,
           };
           contextLogin(appUser);
           toast({
