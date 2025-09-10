@@ -99,19 +99,23 @@ export default function NewUserPage() {
   const onSubmit = async (data: NewUserFormValues) => {
     setIsLoading(true);
     try {
+      // Create user in Firebase Auth first
       const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
       const firebaseUser = userCredential.user;
 
+      // Then, create the user profile in Firestore
       const userDocRef = doc(db, 'users', firebaseUser.uid);
-      const newUserForFirestore: Omit<User, 'id' | 'createdAt'> & { createdAt: any } = {
+      
+      const newUserForFirestore: Omit<User, 'id' | 'createdAt' | 'updatedAt'> & { createdAt: any; updatedAt: any } = {
         name: data.name,
         email: firebaseUser.email!,
         role: data.role,
-        workgroup: data.workgroup || undefined,
-        location: data.location || undefined,
+        workgroup: data.workgroup || null, // Ensure null if empty
+        location: data.location || null,   // Ensure null if empty
         status: data.status ? 'Active' : 'Inactive',
-        createdAt: serverTimestamp(),
         avatar: `https://placehold.co/100x100.png?text=${data.name.charAt(0)}`,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       };
 
       await setDoc(userDocRef, newUserForFirestore);
@@ -122,6 +126,7 @@ export default function NewUserPage() {
       });
       form.reset();
       router.push('/app/admin/users');
+
     } catch (error: any) {
       let errorMessage = 'Failed to create user. Please try again.';
       if (error.code === 'auth/email-already-in-use') {

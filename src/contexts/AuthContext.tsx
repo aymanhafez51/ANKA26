@@ -50,6 +50,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
               email: firebaseUser.email!,
               role: userDataFromFirestore.role || 'Agent', // Default role if not in Firestore
               status: userDataFromFirestore.status || 'Active',
+              workgroup: userDataFromFirestore.workgroup || null,
+              location: userDataFromFirestore.location || null,
               avatar: userDataFromFirestore.avatar || firebaseUser.photoURL,
               createdAt: createdAtISO,
             };

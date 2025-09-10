@@ -6,10 +6,11 @@ export interface User {
   name: string;
   email: string;
   role: Role;
-  workgroup?: string; // ID of the workgroup
-  location?: string;
+  workgroup?: string | null; // ID of the workgroup
+  location?: string | null;
   status: 'Active' | 'Inactive';
-  createdAt: string; // ISO date string
+  createdAt: any; // ISO date string or ServerTimestamp
+  updatedAt?: any; // ISO date string or ServerTimestamp
   avatar?: string; // URL to avatar image
 }
 
