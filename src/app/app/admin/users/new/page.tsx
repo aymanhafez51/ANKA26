@@ -103,7 +103,7 @@ export default function NewUserPage() {
       const firebaseUser = userCredential.user;
 
       const userDocRef = doc(db, 'users', firebaseUser.uid);
-      const newUserForFirestore: Omit<User, 'id' | 'createdAt'> & { createdAt: any; location?: string } = {
+      const newUserForFirestore: Omit<User, 'id' | 'createdAt'> & { createdAt: any } = {
         name: data.name,
         email: firebaseUser.email!,
         role: data.role,
