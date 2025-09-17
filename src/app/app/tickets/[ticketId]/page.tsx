@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -404,7 +405,6 @@ export default function TicketDetailPage() {
     const updates: { [key: string]: any } = {
       assignedToUserId: newAgent?.id || null,
       assignedToUserName: newAgent?.name || null,
-      assignedToWorkgroupId: null, // Exclusive assignment
       updatedAt: serverTimestamp(),
     };
     
@@ -412,10 +412,9 @@ export default function TicketDetailPage() {
       ...ticket,
       assignedToUserId: updates.assignedToUserId,
       assignedToUserName: updates.assignedToUserName,
-      assignedToWorkgroupId: updates.assignedToWorkgroupId,
     };
 
-    const oldAssignee = ticket.assignedToUserName || `Workgroup: ${ticket.assignedToWorkgroupId}` || 'Unassigned';
+    const oldAssignee = ticket.assignedToUserName || 'Unassigned';
     const newAssignee = newAgent?.name || 'Unassigned';
     const historyComment = `Assignment changed from ${oldAssignee} to ${newAssignee}.`;
 
@@ -501,16 +500,11 @@ export default function TicketDetailPage() {
     
     if (workgroupAssignmentChanged) {
         updates.assignedToWorkgroupId = data.assignedToWorkgroupId || null;
-        updates.assignedToUserId = null;
-        updates.assignedToUserName = null;
         updatedTicketData.assignedToWorkgroupId = updates.assignedToWorkgroupId;
-        updatedTicketData.assignedToUserId = null;
-        updatedTicketData.assignedToUserName = null;
 
-
-        const oldAssignee = ticket.assignedToUserName || `Workgroup: ${ticket.assignedToWorkgroupId}` || 'Unassigned';
+        const oldAssignee = `Workgroup: ${ticket.assignedToWorkgroupId}` || 'Unassigned';
         const newWorkgroup = data.assignedToWorkgroupId || 'Unassigned';
-        const workgroupComment = `Assignment changed from ${oldAssignee} to Workgroup: ${newWorkgroup}.`;
+        const workgroupComment = `Workgroup assignment changed from ${oldAssignee} to Workgroup: ${newWorkgroup}.`;
         historyEntries.push({
             id: crypto.randomUUID(),
             userId: user.id,
@@ -750,7 +744,7 @@ export default function TicketDetailPage() {
                                 </Select>
                                 )}
                             />
-                            <p className="text-xs text-muted-foreground mt-1">Assigning an agent will remove any workgroup assignment.</p>
+                            <p className="text-xs text-muted-foreground mt-1">Assigning an agent will make them the ticket owner.</p>
                         </div>
                     </CardContent>
                     <CardFooter>
@@ -841,7 +835,7 @@ export default function TicketDetailPage() {
                           </Select>
                         )}
                       />
-                       <p className="text-xs text-muted-foreground mt-1">Assigning a workgroup will remove any agent assignment.</p>
+                       <p className="text-xs text-muted-foreground mt-1">Assign a workgroup for the next action.</p>
                     </div>
                     <div>
                       <Label htmlFor="comment">Update / Comment</Label>
@@ -1004,3 +998,4 @@ export default function TicketDetailPage() {
     </div>
   );
 }
+
