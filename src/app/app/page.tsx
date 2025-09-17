@@ -1,10 +1,11 @@
 
+
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
-import { BarChart as BarChartIcon, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell, Loader2, Inbox, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BarChart as BarChartIcon, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell, Loader2, Inbox, ChevronLeft, ChevronRight, AreaChart } from 'lucide-react';
 import { Bar, BarChart, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import Link from 'next/link';
@@ -152,7 +153,7 @@ export default function DashboardPage() {
             if (ticket.slaDueDate) {
               const slaDueDate = ticket.slaDueDate instanceof Timestamp ? ticket.slaDueDate.toDate() : new Date(ticket.slaDueDate as string);
               if (now > slaDueDate) {
-                if (slaDueDate > twentyFourHoursAgo) {
+                if (now.getTime() - slaDueDate.getTime() <= 24 * 60 * 60 * 1000) {
                   // Breached within the last 24 hours
                   slaAtRiskCount++;
                 } else {
@@ -198,6 +199,7 @@ export default function DashboardPage() {
     { title: 'Tickets Closed Today', value: metrics.ticketsClosedToday, icon: CheckCircle, color: 'text-green-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
     { title: 'SLA At Risk', value: metrics.slaAtRisk, icon: AlertTriangle, color: 'text-yellow-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
     { title: 'Overdue Tickets', value: metrics.overdueTickets, icon: Clock, color: 'text-destructive', forRoles: ['Supervisor', 'Admin', 'Owner'] },
+    { title: 'Reports', value: 'Analytics', icon: AreaChart, color: 'text-blue-500', forRoles: ['Supervisor', 'Admin', 'Owner'], href: '/app/admin/reports' },
   ];
 
   const userMetrics = metricCards.filter(metric => user && metric.forRoles.includes(user.role));
@@ -230,9 +232,9 @@ export default function DashboardPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-3xl font-bold">
-                  {isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : metric.value}
+                  {isLoading && typeof metric.value === 'number' ? <Loader2 className="h-7 w-7 animate-spin" /> : metric.value}
                 </div>
-                <p className="text-xs text-muted-foreground pt-1">Current status</p>
+                <p className="text-xs text-muted-foreground pt-1">{typeof metric.value === 'number' ? 'Current status' : 'View Details'}</p>
               </CardContent>
             </Card>
           );

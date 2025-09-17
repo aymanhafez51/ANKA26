@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -32,6 +33,8 @@ type FilterState = {
     reason: string | null;
     slaStatus: string | null;
     customerSatisfaction: string | null;
+    source: string | null;
+    serviceProduct: string | null;
 };
 
 export default function ReportsPage() {
@@ -50,6 +53,8 @@ export default function ReportsPage() {
     reason: null,
     slaStatus: null,
     customerSatisfaction: null,
+    source: null,
+    serviceProduct: null,
   });
 
   useEffect(() => {
@@ -57,16 +62,11 @@ export default function ReportsPage() {
     const ticketsCollectionRef = collection(db, 'tickets');
     let q;
 
-    // To avoid complex queries that require manual composite indexes,
-    // we fetch a broader set of tickets and apply specific filters client-side.
     if (statusFilter === 'closed') {
-        // This query is fine and will likely use an auto-generated index or a simple composite one.
         q = query(ticketsCollectionRef, where('status', '==', 'Closed'), orderBy('closedAt', 'desc'));
     } else {
-        // Fetch all tickets and filter for 'open' or 'all' client-side.
         q = query(ticketsCollectionRef, orderBy('createdAt', 'desc'));
     }
-
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       let fetchedTickets: Ticket[] = snapshot.docs.map(doc => {
@@ -80,7 +80,6 @@ export default function ReportsPage() {
         } as Ticket;
       });
       
-      // Apply client-side filtering for 'open' status if needed
       if (statusFilter === 'open') {
         fetchedTickets = fetchedTickets.filter(ticket => ticket.status !== 'Resolved' && ticket.status !== 'Closed');
       }
@@ -143,6 +142,8 @@ export default function ReportsPage() {
       if (filters.category && ticket.category !== filters.category) return false;
       if (filters.type && ticket.type !== filters.type) return false;
       if (filters.reason && ticket.reason !== filters.reason) return false;
+      if (filters.source && ticket.source !== filters.source) return false;
+      if (filters.serviceProduct && ticket.serviceProduct !== filters.serviceProduct) return false;
 
       return true;
     });
@@ -156,25 +157,15 @@ export default function ReportsPage() {
   };
   
   const resetFilters = () => {
-    setFilters({ category: null, type: null, reason: null, slaStatus: null, customerSatisfaction: null });
+    setFilters({ category: null, type: null, reason: null, slaStatus: null, customerSatisfaction: null, source: null, serviceProduct: null });
   };
   
   const activeFilters = Object.entries(filters).filter(([, value]) => value !== null);
 
-  const generateCtiChartData = useCallback((
-    targetKey: 'category' | 'type' | 'reason',
+  const generateChartData = useCallback((
+    targetKey: keyof Ticket,
     ticketsData: Ticket[],
-    allMappings: CTIMapping[],
-    activeFilters: FilterState
   ) => {
-    const domainMappings = allMappings.filter(m => {
-      if (targetKey !== 'category' && activeFilters.category && m.category !== activeFilters.category) return false;
-      if (targetKey !== 'type' && activeFilters.type && m.type !== activeFilters.type) return false;
-      if (targetKey !== 'reason' && activeFilters.reason && m.reason !== activeFilters.reason) return false;
-      return true;
-    });
-    const domain = [...new Set(domainMappings.map(m => m[targetKey]))];
-
     const counts = ticketsData.reduce((acc, ticket) => {
       const value = ticket[targetKey] as string;
       if (value) {
@@ -183,11 +174,8 @@ export default function ReportsPage() {
       return acc;
     }, {} as Record<string, number>);
 
-    return domain
-      .map(name => ({
-        name,
-        count: counts[name] || 0,
-      }))
+    return Object.entries(counts)
+      .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count);
   }, []);
 
@@ -207,21 +195,12 @@ export default function ReportsPage() {
         }));
   }, [filteredTickets]);
   
-  const slaData = useMemo(() => {
-    const counts = filteredTickets.reduce((acc, ticket) => {
-        const status = ticket.slaStatus === 'Breached' ? 'Breached' : 'Not Breached';
-        acc[status] = (acc[status] || 0) + 1;
-        return acc;
-    }, {} as Record<string, number>);
-
-    return Object.entries(counts)
-        .map(([name, count]) => ({ name, count }))
-        .sort((a, b) => b.count - a.count);
-  }, [filteredTickets]);
-
-  const categoryData = useMemo(() => generateCtiChartData('category', filteredTickets, ctiMappings, filters), [generateCtiChartData, filteredTickets, ctiMappings, filters]);
-  const typeData = useMemo(() => generateCtiChartData('type', filteredTickets, ctiMappings, filters), [generateCtiChartData, filteredTickets, ctiMappings, filters]);
-  const reasonData = useMemo(() => generateCtiChartData('reason', filteredTickets, ctiMappings, filters), [generateCtiChartData, filteredTickets, ctiMappings, filters]);
+  const slaData = useMemo(() => generateChartData('slaStatus', filteredTickets), [generateChartData, filteredTickets]);
+  const categoryData = useMemo(() => generateChartData('category', filteredTickets), [generateChartData, filteredTickets]);
+  const typeData = useMemo(() => generateChartData('type', filteredTickets), [generateChartData, filteredTickets]);
+  const reasonData = useMemo(() => generateChartData('reason', filteredTickets), [generateChartData, filteredTickets]);
+  const sourceData = useMemo(() => generateChartData('source', filteredTickets), [generateChartData, filteredTickets]);
+  const serviceProductData = useMemo(() => generateChartData('serviceProduct', filteredTickets), [generateChartData, filteredTickets]);
 
   const barChartConfig = { count: { label: "Tickets", color: "hsl(var(--primary))" } };
 
@@ -230,7 +209,7 @@ export default function ReportsPage() {
       toast({ title: 'No data to export', description: 'There are no tickets matching the current filters.' });
       return;
     }
-    const headers = ['Ticket ID', 'Created At', 'Resolved At', 'Closed At', 'Customer Name', 'Customer Phone', 'Reason', 'Category', 'Type', 'Closer Feedback', 'Customer Satisfaction', 'SLA Status'];
+    const headers = ['Ticket ID', 'Created At', 'Resolved At', 'Closed At', 'Customer Name', 'Customer Phone', 'Reason', 'Category', 'Type', 'Source', 'Service/Product', 'Closer Feedback', 'Customer Satisfaction', 'SLA Status'];
     const escapeCSV = (field: any): string => {
         if (field === null || field === undefined) return '""';
         const str = String(field);
@@ -251,6 +230,8 @@ export default function ReportsPage() {
         escapeCSV(ticket.reason),
         escapeCSV(ticket.category),
         escapeCSV(ticket.type),
+        escapeCSV(ticket.source),
+        escapeCSV(ticket.serviceProduct),
         escapeCSV(ticket.closerFeedback),
         escapeCSV(ticket.customerSatisfaction),
         escapeCSV(ticket.slaStatus),
@@ -273,6 +254,7 @@ export default function ReportsPage() {
     <Card className="shadow-lg">
       <CardHeader>
         <CardTitle className="flex items-center"><BarChart2 className="mr-2 h-5 w-5 text-primary" /> {title}</CardTitle>
+         <CardDescription>Click a bar to filter results.</CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
@@ -280,12 +262,16 @@ export default function ReportsPage() {
         ) : data.length > 0 ? (
           <div className="h-64 w-full">
             <ChartContainer config={barChartConfig} className="h-full w-full">
-              <BarChart data={data} layout="vertical" margin={{ left: 20, right: 20 }}>
+              <BarChart data={data} layout="vertical" margin={{ left: 20, right: 20, bottom: 20 }} barCategoryGap="20%">
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                 <XAxis type="number" allowDecimals={false} />
-                <YAxis dataKey="name" type="category" width={100} tick={{ fontSize: 12 }} />
+                <YAxis dataKey="name" type="category" width={120} tick={{ fontSize: 12 }} interval={0}/>
                 <Tooltip content={<ChartTooltipContent />} />
-                <Bar dataKey="count" radius={4} style={{ cursor: 'pointer' }} onClick={(d) => handleFilterChange(filterKey, d.name)} fill={color} />
+                <Bar dataKey="count" radius={4} style={{ cursor: 'pointer' }} onClick={(d) => handleFilterChange(filterKey, d.name)}>
+                  {data.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={color} opacity={!filters[filterKey] || filters[filterKey] === entry.name ? 1 : 0.4} />
+                  ))}
+                </Bar>
               </BarChart>
             </ChartContainer>
           </div>
@@ -303,7 +289,7 @@ export default function ReportsPage() {
     <Card className="shadow-xl">
       <CardHeader>
         <CardTitle className="flex items-center"><BarChart2 className="mr-2 h-5 w-5 text-primary" /> {title}</CardTitle>
-        <CardDescription>Breakdown of all ticket reasons for {filteredTickets.length} tickets. Click a bar to filter.</CardDescription>
+        <CardDescription>Breakdown of tickets for the selected period. Click a bar to filter.</CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
@@ -313,10 +299,14 @@ export default function ReportsPage() {
             <ChartContainer config={barChartConfig} className="h-full w-full">
               <BarChart data={data} margin={{ top: 20, right: 30, left: 20, bottom: 60 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 12 }} angle={-45} textAnchor="end" interval={0} />
+                <XAxis dataKey="name" tick={{ fontSize: 12 }} angle={-45} textAnchor="end" interval={0} height={80} />
                 <YAxis allowDecimals={false} />
                 <Tooltip content={<ChartTooltipContent />} />
-                <Bar dataKey="count" radius={4} fill={color} style={{ cursor: 'pointer' }} onClick={(d) => handleFilterChange(filterKey, d.name)} />
+                <Bar dataKey="count" radius={4} style={{ cursor: 'pointer' }} onClick={(d) => handleFilterChange(filterKey, d.name)}>
+                    {data.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={color} opacity={!filters[filterKey] || filters[filterKey] === entry.name ? 1 : 0.4} />
+                    ))}
+                </Bar>
               </BarChart>
             </ChartContainer>
           </div>
@@ -358,10 +348,10 @@ export default function ReportsPage() {
                 <Button variant={statusFilter === 'all' ? 'default' : 'outline'} onClick={() => setStatusFilter('all')}>All Tickets</Button>
             </div>
             {activeFilters.length > 0 && (
-                <Card>
+                <Card className="flex-1">
                     <CardHeader className="pb-2 pt-2">
                         <CardTitle className="text-base flex items-center gap-2">
-                            <FilterX className="h-5 w-5" /> Active Filters
+                            <FilterX className="h-5 w-5" /> Active Filters ({activeFilters.length})
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-wrap gap-2 items-center pb-2">
@@ -387,7 +377,7 @@ export default function ReportsPage() {
         <Card className="shadow-lg">
           <CardHeader>
             <CardTitle className="flex items-center"><PieChartIcon className="mr-2 h-5 w-5 text-primary" /> Customer Feedback</CardTitle>
-            <CardDescription>Breakdown of customer satisfaction for {filteredTickets.length} tickets.</CardDescription>
+            <CardDescription>Breakdown of customer satisfaction for {filteredTickets.length} tickets. Click a slice to filter.</CardDescription>
           </CardHeader>
           <CardContent>
             {isLoading ? (
@@ -406,17 +396,21 @@ export default function ReportsPage() {
                         cy="50%"
                         outerRadius={100}
                         labelLine={false}
-                        label={({ cx, cy, midAngle, innerRadius, outerRadius, percent }) => {
+                        label={({ cx, cy, midAngle, innerRadius, outerRadius, percent, name }) => {
                           const RADIAN = Math.PI / 180;
-                          const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
+                          const radius = innerRadius + (outerRadius - innerRadius) * 1.2;
                           const x = cx + radius * Math.cos(-midAngle * RADIAN);
                           const y = cy + radius * Math.sin(-midAngle * RADIAN);
-                          return <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central">{`${(percent * 100).toFixed(0)}%`}</text>;
+                          return (
+                            <text x={x} y={y} fill="hsl(var(--foreground))" textAnchor={x > cx ? 'start' : 'end'} dominantBaseline="central" className="text-xs">
+                              {`${name} (${(percent * 100).toFixed(0)}%)`}
+                            </text>
+                          );
                         }}
                         style={{ cursor: 'pointer' }}
                         onClick={(data) => handleFilterChange('customerSatisfaction', data.name)}
                       >
-                        {satisfactionData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.fill} />)}
+                        {satisfactionData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.fill} opacity={!filters.customerSatisfaction || filters.customerSatisfaction === entry.name ? 1 : 0.4}/>)}
                       </Pie>
                       <Legend />
                     </PieChart>
@@ -435,9 +429,9 @@ export default function ReportsPage() {
         {renderBarChart("Tickets by SLA Status", slaData, 'slaStatus', 'hsl(var(--chart-1))')}
         {renderBarChart("Tickets by Category", categoryData, 'category', 'hsl(var(--chart-2))')}
         {renderBarChart("Tickets by Type", typeData, 'type', 'hsl(var(--chart-3))')}
+        {renderBarChart("Tickets by Source", sourceData, 'source', 'hsl(var(--chart-5))')}
+        {renderBarChart("Tickets by Service/Product", serviceProductData, 'serviceProduct', 'hsl(var(--chart-1))')}
       </div>
     </div>
   );
 }
-
-    
