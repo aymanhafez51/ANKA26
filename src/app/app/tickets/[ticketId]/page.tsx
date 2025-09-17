@@ -87,7 +87,7 @@ async function createTicketUpdateNotification(
   try {
     const notifiedUserIds = new Set<string>();
     const createNotificationPayload = {
-      title: `Update on Ticket ${ticketId}`,
+      title: `Update on Ticket ${ticketId.substring(0,12)}`,
       description: message,
       link: `/app/tickets/${ticketId}`,
       type: 'ticket' as const,
@@ -514,7 +514,7 @@ export default function TicketDetailPage() {
         await updateDoc(ticketDocRef, updates);
 
         if(!notificationMessage) {
-            notificationMessage = `${user.name} updated ticket ${ticket.id}`;
+            notificationMessage = `${user.name} updated ticket ${ticket.id.substring(0,12)}`;
         }
         await createTicketUpdateNotification(ticket.id, updatedTicketData, user, notificationMessage);
 
@@ -564,7 +564,7 @@ export default function TicketDetailPage() {
     try {
       await updateDoc(ticketDocRef, updates);
 
-      const notificationMessage = `Ticket ${ticket.id} was closed by ${user.name}.`;
+      const notificationMessage = `Ticket ${ticket.id.substring(0,12)} was closed by ${user.name}.`;
       await createTicketUpdateNotification(ticket.id, ticket, user, notificationMessage);
 
       toast({ title: 'Ticket Closed', description: 'Feedback has been saved and the ticket is now closed.' });
