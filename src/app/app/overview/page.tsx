@@ -65,9 +65,9 @@ export default function OverviewPage() {
 
         if (ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
           openCount++;
-        }
-        if (!ticket.assignedToUserId && !ticket.assignedToWorkgroupId) {
-          unassignedCount++;
+          if (!ticket.assignedToUserId && !ticket.assignedToWorkgroupId) {
+            unassignedCount++;
+          }
         }
       });
 
@@ -115,9 +115,6 @@ export default function OverviewPage() {
   const getAssignedToDisplay = (ticket: Ticket): string => {
     if (ticket.assignedToUserName) {
       return ticket.assignedToUserName;
-    }
-    if (ticket.assignedToUserId) {
-      return `User: ${ticket.assignedToUserId.substring(0,8)}...`;
     }
     if (ticket.assignedToWorkgroupId) {
       return `Group: ${ticket.assignedToWorkgroupId}`;
@@ -174,7 +171,7 @@ export default function OverviewPage() {
         </Card>
         <Card className="shadow-lg">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Unassigned Tickets</CardTitle>
+            <CardTitle className="text-sm font-medium">Unassigned Tickets</CardTitle>
             <Inbox className="h-5 w-5 text-accent" />
           </CardHeader>
           <CardContent>
@@ -276,3 +273,5 @@ export default function OverviewPage() {
     </div>
   );
 }
+
+    
