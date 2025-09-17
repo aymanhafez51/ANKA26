@@ -220,10 +220,9 @@ export default function OverviewPage() {
                 <TableRow>
                   <TableHead className="w-[100px] sm:w-auto">Ticket ID</TableHead>
                   <TableHead>Customer</TableHead>
-                  <TableHead className="hidden md:table-cell">Phone</TableHead>
-                  <TableHead className="hidden lg:table-cell">Category</TableHead>
-                  <TableHead className="hidden lg:table-cell">Reason</TableHead>
+                  <TableHead className="hidden md:table-cell">Reason</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Creator</TableHead>
                   <TableHead>Assigned</TableHead>
                   <TableHead className="text-right hidden sm:table-cell">Created</TableHead>
                 </TableRow>
@@ -241,9 +240,7 @@ export default function OverviewPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="font-medium">{ticket.customerName}</TableCell>
-                    <TableCell className="hidden md:table-cell">{ticket.customerPhone}</TableCell>
-                    <TableCell className="hidden lg:table-cell">{ticket.category}</TableCell>
-                    <TableCell className="hidden lg:table-cell">{ticket.reason}</TableCell>
+                    <TableCell className="hidden md:table-cell">{ticket.reason}</TableCell>
                     <TableCell>
                        <Badge
                         variant={
@@ -262,6 +259,7 @@ export default function OverviewPage() {
                         {ticket.status}
                       </Badge>
                     </TableCell>
+                    <TableCell>{ticket.createdByUserName || 'N/A'}</TableCell>
                     <TableCell>
                        <Badge variant="outline">{getAssignedToDisplay(ticket)}</Badge>
                     </TableCell>

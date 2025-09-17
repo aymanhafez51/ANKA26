@@ -68,6 +68,7 @@ export interface Ticket {
   assignedToUserName?: string | null;
   assignedToWorkgroupId?: string | null;
   createdByUserId: string;
+  createdByUserName?: string;
   createdAt: any; // Firestore ServerTimestamp on write, string (ISO) on read
   updatedAt: any; // Firestore ServerTimestamp on write, string (ISO) on read
   resolvedAt?: string | null; // ISO date string

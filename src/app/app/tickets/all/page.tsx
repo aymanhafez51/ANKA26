@@ -161,9 +161,9 @@ export default function AllTicketsPage() {
                     <TableRow>
                     <TableHead>Ticket ID</TableHead>
                     <TableHead>Customer</TableHead>
-                    <TableHead className="hidden md:table-cell">Phone</TableHead>
-                    <TableHead>Reason</TableHead>
+                    <TableHead className="hidden md:table-cell">Reason</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Creator</TableHead>
                     <TableHead>Assigned</TableHead>
                     <TableHead className="text-right hidden sm:table-cell">Created</TableHead>
                     </TableRow>
@@ -181,13 +181,13 @@ export default function AllTicketsPage() {
                         </Button>
                         </TableCell>
                         <TableCell className="font-medium">{ticket.customerName}</TableCell>
-                        <TableCell className="hidden md:table-cell">{ticket.customerPhone}</TableCell>
-                        <TableCell>{ticket.reason}</TableCell>
+                        <TableCell className="hidden md:table-cell">{ticket.reason}</TableCell>
                         <TableCell>
                         <Badge variant={ticket.status === 'Resolved' || ticket.status === 'Closed' ? 'outline' : 'default'}>
                             {ticket.status}
                         </Badge>
                         </TableCell>
+                         <TableCell>{ticket.createdByUserName || 'N/A'}</TableCell>
                         <TableCell>
                         <Badge variant="outline">{getAssignedToDisplay(ticket)}</Badge>
                         </TableCell>

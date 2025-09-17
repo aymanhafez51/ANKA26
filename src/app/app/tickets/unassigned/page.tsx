@@ -93,6 +93,7 @@ export default function UnassignedTicketsPage() {
                         <TableHead>Customer</TableHead>
                         <TableHead>Reason</TableHead>
                         <TableHead>Status</TableHead>
+                        <TableHead>Creator</TableHead>
                         <TableHead className="text-right hidden sm:table-cell">Created</TableHead>
                         </TableRow>
                     </TableHeader>
@@ -115,6 +116,7 @@ export default function UnassignedTicketsPage() {
                                 {ticket.status}
                             </Badge>
                             </TableCell>
+                            <TableCell>{ticket.createdByUserName || 'N/A'}</TableCell>
                             <TableCell className="text-right hidden sm:table-cell">
                             {format(new Date(ticket.createdAt), 'dd MMM yy, HH:mm')}
                             </TableCell>

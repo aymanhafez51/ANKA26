@@ -104,6 +104,7 @@ export default function OpenTicketsPage() {
                         <TableHead>Customer</TableHead>
                         <TableHead>Reason</TableHead>
                         <TableHead>Status</TableHead>
+                        <TableHead>Creator</TableHead>
                         <TableHead>Assigned</TableHead>
                         <TableHead className="text-right hidden sm:table-cell">Created</TableHead>
                         </TableRow>
@@ -127,6 +128,7 @@ export default function OpenTicketsPage() {
                                 {ticket.status}
                             </Badge>
                             </TableCell>
+                            <TableCell>{ticket.createdByUserName || 'N/A'}</TableCell>
                             <TableCell>
                             <Badge variant="outline">{getAssignedToDisplay(ticket)}</Badge>
                             </TableCell>

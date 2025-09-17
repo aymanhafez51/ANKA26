@@ -395,6 +395,7 @@ export default function CreateTicketPage() {
         address: data.address || '',
         attachments: uploadedAttachments,
         createdByUserId: user.id,
+        createdByUserName: user.name,
         createdAt: Timestamp.fromDate(creationTime),
         updatedAt: Timestamp.fromDate(creationTime),
         status: 'Open' as const,
