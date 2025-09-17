@@ -4,7 +4,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { DateRange } from 'react-day-picker';
-import { subDays, format, isWithinInterval, startOfDay, endOfDay } from 'date-fns';
+import { subDays, format, isWithinInterval, startOfDay, endOfDay, differenceInHours } from 'date-fns';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot, orderBy, Timestamp } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
@@ -179,6 +179,33 @@ export default function ReportsPage() {
       .sort((a, b) => b.count - a.count);
   }, []);
 
+  const resolutionTimeData = useMemo(() => {
+    const buckets = {
+      '0-24 Hours': 0,
+      '24-48 Hours': 0,
+      '48-72 Hours': 0,
+      '72+ Hours': 0,
+    };
+
+    filteredTickets.forEach(ticket => {
+      if (ticket.status === 'Closed' && ticket.createdAt && ticket.closedAt) {
+        const resolutionHours = differenceInHours(new Date(ticket.closedAt), new Date(ticket.createdAt));
+        if (resolutionHours <= 24) {
+          buckets['0-24 Hours']++;
+        } else if (resolutionHours <= 48) {
+          buckets['24-48 Hours']++;
+        } else if (resolutionHours <= 72) {
+          buckets['48-72 Hours']++;
+        } else {
+          buckets['72+ Hours']++;
+        }
+      }
+    });
+
+    return Object.entries(buckets).map(([name, count]) => ({ name, count }));
+  }, [filteredTickets]);
+
+
   const satisfactionData = useMemo(() => {
     const counts = filteredTickets.reduce((acc, ticket) => {
         const status = ticket.customerSatisfaction || 'Unspecified';
@@ -250,11 +277,11 @@ export default function ReportsPage() {
     toast({ title: 'Export Successful', description: `${filteredTickets.length} records exported.` });
   }, [filteredTickets, toast]);
 
-  const renderBarChart = (title: string, data: {name: string, count: number}[], filterKey: keyof FilterState, color: string) => (
+  const renderBarChart = (title: string, data: {name: string, count: number}[], filterKey: keyof FilterState | null, color: string) => (
     <Card className="shadow-lg">
       <CardHeader>
         <CardTitle className="flex items-center"><BarChart2 className="mr-2 h-5 w-5 text-primary" /> {title}</CardTitle>
-         <CardDescription>Click a bar to filter results.</CardDescription>
+         <CardDescription>{filterKey ? 'Click a bar to filter results.' : 'Breakdown of tickets for the selected period.'}</CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
@@ -267,9 +294,9 @@ export default function ReportsPage() {
                 <XAxis type="number" allowDecimals={false} />
                 <YAxis dataKey="name" type="category" width={120} tick={{ fontSize: 12 }} interval={0}/>
                 <Tooltip content={<ChartTooltipContent />} />
-                <Bar dataKey="count" radius={4} style={{ cursor: 'pointer' }} onClick={(d) => handleFilterChange(filterKey, d.name)}>
+                <Bar dataKey="count" radius={4} style={{ cursor: filterKey ? 'pointer' : 'default' }} onClick={(d) => filterKey && handleFilterChange(filterKey, d.name)}>
                   {data.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={color} opacity={!filters[filterKey] || filters[filterKey] === entry.name ? 1 : 0.4} />
+                      <Cell key={`cell-${index}`} fill={color} opacity={!filterKey || !filters[filterKey] || filters[filterKey] === entry.name ? 1 : 0.4} />
                   ))}
                 </Bar>
               </BarChart>
@@ -426,6 +453,7 @@ export default function ReportsPage() {
           </CardContent>
         </Card>
         
+        {renderBarChart("Ticket Resolution Time", resolutionTimeData, null, 'hsl(var(--chart-5))')}
         {renderBarChart("Tickets by SLA Status", slaData, 'slaStatus', 'hsl(var(--chart-1))')}
         {renderBarChart("Tickets by Category", categoryData, 'category', 'hsl(var(--chart-2))')}
         {renderBarChart("Tickets by Type", typeData, 'type', 'hsl(var(--chart-3))')}
