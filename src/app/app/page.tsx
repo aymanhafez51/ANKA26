@@ -4,7 +4,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
-import { BarChart as BarChartIcon, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell, Loader2, Inbox } from 'lucide-react';
+import { BarChart as BarChartIcon, Users, CheckCircle, AlertTriangle, Clock, TicketPlus, ListFilter, Bell, Loader2, Inbox, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Bar, BarChart, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import Link from 'next/link';
@@ -12,7 +12,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { db } from '@/lib/firebase';
 import { collection, query, onSnapshot, where, Timestamp } from 'firebase/firestore';
 import type { Ticket } from '@/types';
-import { format, formatDistanceToNow, isToday, subDays, startOfDay } from 'date-fns';
+import { format, formatDistanceToNow, isToday, subDays, addDays, startOfDay, endOfDay } from 'date-fns';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -30,6 +30,7 @@ export default function DashboardPage() {
   const { notifications } = useNotifications();
   const [isLoading, setIsLoading] = useState(true);
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [chartDateOffset, setChartDateOffset] = useState(0); // For chart navigation
   const [metrics, setMetrics] = useState({
     myActionableQueue: 0,
     totalOpenTickets: 0,
@@ -42,23 +43,27 @@ export default function DashboardPage() {
   const recentNotifications = notifications.slice(0, 5);
   
   const chartData = useMemo(() => {
-    const last7Days = Array.from({ length: 7 }).map((_, i) => {
-        const d = subDays(new Date(), i);
+    const today = new Date();
+    const endDate = addDays(today, chartDateOffset * 7);
+    
+    const dateRange = Array.from({ length: 7 }).map((_, i) => {
+        const d = subDays(endDate, i);
         return format(d, 'MMM d');
     }).reverse();
 
-    const data: ChartDataPoint[] = last7Days.map(day => ({
+    const data: ChartDataPoint[] = dateRange.map(day => ({
         date: day,
         created: 0,
         resolved: 0,
     }));
 
-    tickets.forEach(ticket => {
-        const sevenDaysAgo = startOfDay(subDays(new Date(), 6));
+    const rangeStart = startOfDay(subDays(endDate, 6));
+    const rangeEnd = endOfDay(endDate);
 
+    tickets.forEach(ticket => {
         if (ticket.createdAt) {
             const createdAtDate = ticket.createdAt instanceof Timestamp ? ticket.createdAt.toDate() : new Date(ticket.createdAt as string);
-            if (createdAtDate >= sevenDaysAgo) {
+            if (createdAtDate >= rangeStart && createdAtDate <= rangeEnd) {
                 const formattedDate = format(createdAtDate, 'MMM d');
                 const dayData = data.find(d => d.date === formattedDate);
                 if (dayData) {
@@ -70,7 +75,7 @@ export default function DashboardPage() {
         const resolvedOrClosedAt = ticket.resolvedAt || ticket.closedAt;
         if (resolvedOrClosedAt) {
             const resolvedAtDate = resolvedOrClosedAt instanceof Timestamp ? resolvedOrClosedAt.toDate() : new Date(resolvedOrClosedAt as string);
-            if (resolvedAtDate >= sevenDaysAgo) {
+            if (resolvedAtDate >= rangeStart && resolvedAtDate <= rangeEnd) {
                 const formattedDate = format(resolvedAtDate, 'MMM d');
                 const dayData = data.find(d => d.date === formattedDate);
                 if (dayData) {
@@ -81,7 +86,7 @@ export default function DashboardPage() {
     });
 
     return data;
-  }, [tickets]);
+  }, [tickets, chartDateOffset]);
 
   const myOpenTickets = useMemo(() => {
     if (!user) return [];
@@ -257,9 +262,21 @@ export default function DashboardPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="shadow-lg">
-          <CardHeader>
-            <CardTitle>Ticket Volume Overview</CardTitle>
-            <CardDescription>Created vs. Resolved tickets in the last 7 days.</CardDescription>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+                <CardTitle>Ticket Volume Overview</CardTitle>
+                <CardDescription>Created vs. Resolved tickets in the last 7 days.</CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+                <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setChartDateOffset(prev => prev - 1)}>
+                    <ChevronLeft className="h-4 w-4" />
+                    <span className="sr-only">Previous week</span>
+                </Button>
+                <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setChartDateOffset(prev => prev + 1)} disabled={chartDateOffset === 0}>
+                    <ChevronRight className="h-4 w-4" />
+                    <span className="sr-only">Next week</span>
+                </Button>
+            </div>
           </CardHeader>
           <CardContent>
              {isLoading ? (
