@@ -661,7 +661,7 @@ export default function TicketDetailPage() {
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-sm">
                 <div><strong className="text-muted-foreground">Category:</strong> {ticket.category}</div>
                 <div><strong className="text-muted-foreground">Type:</strong> {ticket.type}</div>
-                <div><strong className="text-muted-foreground">Reason:</strong> {ticket.reason}</div>
+                <div><strong className="text-muted-foreground">Reason:</strong> <span className="text-red-600 font-semibold">{ticket.reason}</span></div>
                 <div><strong className="text-muted-foreground">Status:</strong> <Badge variant={ticket.status === "Resolved" || ticket.status === "Closed" ? "outline" : "default"}>{ticket.status}</Badge></div>
                 <div><strong className="text-muted-foreground">Assigned Agent:</strong> {ticket.assignedToUserName || 'N/A'}</div>
                 <div><strong className="text-muted-foreground">Assigned Workgroup:</strong> {ticket.assignedToWorkgroupId || 'N/A'}</div>
@@ -998,4 +998,3 @@ export default function TicketDetailPage() {
     </div>
   );
 }
-
