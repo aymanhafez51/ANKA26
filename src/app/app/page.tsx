@@ -126,19 +126,41 @@ export default function DashboardPage() {
       let unassignedTicketsCount = 0;
       
       const fetchedTickets: Ticket[] = [];
+      const now = new Date();
+      const twentyFourHoursAgo = subDays(now, 1);
 
       querySnapshot.forEach((doc) => {
         const ticket = { id: doc.id, ...doc.data() } as Ticket;
         fetchedTickets.push(ticket);
 
-        // My Actionable Queue
-        if (ticket.assignedToUserId === user.id && ticket.status && ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
-          myActionableQueueCount++;
-        }
-        
-        // Total Open Tickets
-        if (ticket.status && ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
-          totalOpenTicketsCount++;
+        const isOpen = ticket.status && ticket.status !== 'Resolved' && ticket.status !== 'Closed';
+
+        if (isOpen) {
+            totalOpenTicketsCount++;
+            
+            // My Actionable Queue
+            if (ticket.assignedToUserId === user.id) {
+              myActionableQueueCount++;
+            }
+            
+            // Unassigned Tickets
+            if (!ticket.assignedToUserId && !ticket.assignedToWorkgroupId) {
+              unassignedTicketsCount++;
+            }
+
+            // SLA Calculation
+            if (ticket.slaDueDate) {
+              const slaDueDate = ticket.slaDueDate instanceof Timestamp ? ticket.slaDueDate.toDate() : new Date(ticket.slaDueDate as string);
+              if (now > slaDueDate) {
+                if (slaDueDate > twentyFourHoursAgo) {
+                  // Breached within the last 24 hours
+                  slaAtRiskCount++;
+                } else {
+                  // Breached more than 24 hours ago
+                  overdueTicketsCount++;
+                }
+              }
+            }
         }
         
         // Tickets Closed Today
@@ -148,21 +170,6 @@ export default function DashboardPage() {
           if (isToday(closedDate)) {
             ticketsClosedTodayCount++;
           }
-        }
-        
-        // SLA At Risk
-        if (ticket.slaStatus === 'At Risk') {
-          slaAtRiskCount++;
-        }
-        
-        // Overdue Tickets
-        if (ticket.slaStatus === 'Breached') {
-          overdueTicketsCount++;
-        }
-        
-        // Unassigned Tickets
-        if ((!ticket.assignedToUserId && !ticket.assignedToWorkgroupId) && ticket.status && ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
-          unassignedTicketsCount++;
         }
       });
       
@@ -398,3 +405,5 @@ export default function DashboardPage() {
     </div>
   );
 }
+
+    
