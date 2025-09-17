@@ -26,6 +26,9 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Calendar } from '@/components/ui/calendar';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
 import {
   ArrowLeft,
   Paperclip,
@@ -40,7 +43,8 @@ import {
   Settings2,
   Edit3,
   Star,
-  Save
+  Save,
+  Calendar as CalendarIcon,
 } from 'lucide-react';
 
 const MAX_FILES_PER_UPLOAD = 3;
@@ -67,6 +71,7 @@ const ticketActionsSchema = z.object({
   comment: z.string().optional(),
   updateType: z.string().optional(),
   assignedToWorkgroupId: z.string().optional().nullable(),
+  resolutionDate: z.date().optional().nullable(),
 });
 type TicketActionsFormValues = z.infer<typeof ticketActionsSchema>;
 
@@ -162,6 +167,7 @@ export default function TicketDetailPage() {
       comment: '',
       updateType: '',
       assignedToWorkgroupId: '',
+      resolutionDate: null,
     },
   });
   
@@ -172,6 +178,16 @@ export default function TicketDetailPage() {
       closerFeedback: '',
     },
   });
+
+  const updateTypeWatcher = actionsForm.watch('updateType');
+  
+  useEffect(() => {
+    if (updateTypeWatcher === 'Resolve') {
+      actionsForm.setValue('resolutionDate', new Date());
+    } else {
+      actionsForm.setValue('resolutionDate', null);
+    }
+  }, [updateTypeWatcher, actionsForm]);
 
   const fetchTicket = useCallback(async () => {
     if (!ticketId) {
@@ -467,9 +483,10 @@ export default function TicketDetailPage() {
 
     if (data.updateType === 'Resolve' && ticket.status !== 'Resolved') {
       updates.status = 'Resolved' as TicketStatus;
-      updates.resolvedAt = serverTimestamp();
+      updates.resolvedAt = data.resolutionDate ? Timestamp.fromDate(data.resolutionDate) : serverTimestamp();
       updatedTicketData.status = updates.status;
-      const statusComment = `Status changed from ${ticket.status} to Resolved.`;
+      const resolutionDateStr = data.resolutionDate ? format(data.resolutionDate, 'PPP') : 'now';
+      const statusComment = `Status changed from ${ticket.status} to Resolved on ${resolutionDateStr}.`;
       historyEntries.push({
         id: crypto.randomUUID(),
         userId: user.id,
@@ -525,6 +542,7 @@ export default function TicketDetailPage() {
           comment: '', 
           updateType: '', 
           assignedToWorkgroupId: updates.assignedToWorkgroupId ?? ticket.assignedToWorkgroupId ?? '', 
+          resolutionDate: null,
       });
       fetchTicket();
     } catch (error) {
@@ -852,6 +870,39 @@ export default function TicketDetailPage() {
                         )}
                       />
                     </div>
+                    {updateTypeWatcher === 'Resolve' && (
+                      <div>
+                        <Label htmlFor="resolutionDate">Resolution Date</Label>
+                        <Controller
+                          name="resolutionDate"
+                          control={actionsForm.control}
+                          render={({ field }) => (
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <Button
+                                  variant={"outline"}
+                                  className={cn(
+                                    "w-full justify-start text-left font-normal",
+                                    !field.value && "text-muted-foreground"
+                                  )}
+                                >
+                                  <CalendarIcon className="mr-2 h-4 w-4" />
+                                  {field.value ? format(field.value, "PPP") : <span>Pick a date</span>}
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-auto p-0">
+                                <Calendar
+                                  mode="single"
+                                  selected={field.value ?? undefined}
+                                  onSelect={field.onChange}
+                                  initialFocus
+                                />
+                              </PopoverContent>
+                            </Popover>
+                          )}
+                        />
+                      </div>
+                    )}
                     <Button type="submit" className="w-full" disabled={isSubmittingAction}>
                       {isSubmittingAction ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
                       Submit Update
