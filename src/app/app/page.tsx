@@ -128,7 +128,7 @@ export default function DashboardPage() {
       
       const fetchedTickets: Ticket[] = [];
       const now = new Date();
-      const twentyFourHoursAgo = subDays(now, 1);
+      const twentyFourHoursInMs = 24 * 60 * 60 * 1000;
 
       querySnapshot.forEach((doc) => {
         const ticket = { id: doc.id, ...doc.data() } as Ticket;
@@ -153,11 +153,10 @@ export default function DashboardPage() {
             if (ticket.slaDueDate) {
               const slaDueDate = ticket.slaDueDate instanceof Timestamp ? ticket.slaDueDate.toDate() : new Date(ticket.slaDueDate as string);
               if (now > slaDueDate) {
-                if (now.getTime() - slaDueDate.getTime() <= 24 * 60 * 60 * 1000) {
-                  // Breached within the last 24 hours
+                const timeDifference = now.getTime() - slaDueDate.getTime();
+                if (timeDifference <= twentyFourHoursInMs) {
                   slaAtRiskCount++;
                 } else {
-                  // Breached more than 24 hours ago
                   overdueTicketsCount++;
                 }
               }
