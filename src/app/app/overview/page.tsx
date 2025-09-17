@@ -179,25 +179,29 @@ export default function OverviewPage() {
             <p className="text-xs text-muted-foreground pt-1">Waiting for assignment</p>
           </CardContent>
         </Card>
+         {canFilter && (
+            <Card className="shadow-lg md:col-span-2 lg:col-span-2 flex items-center justify-center">
+                <CardContent className="pt-6">
+                    <div className="flex items-center gap-2 flex-wrap justify-center">
+                        <Button variant={filter === 'all' ? 'default' : 'outline'} onClick={() => setFilter('all')} size="lg">
+                            <Globe className="mr-2 h-4 w-4" /> All Tickets
+                        </Button>
+                        <Button variant={filter === 'mine' ? 'default' : 'outline'} onClick={() => setFilter('mine')} size="lg">
+                            <UserIcon className="mr-2 h-4 w-4" /> My Tickets
+                        </Button>
+                        {user?.workgroup && (
+                            <Button variant={filter === 'queue' ? 'default' : 'outline'} onClick={() => setFilter('queue')} size="lg">
+                                <UsersIcon className="mr-2 h-4 w-4" /> My Queue
+                            </Button>
+                        )}
+                    </div>
+                </CardContent>
+            </Card>
+        )}
       </div>
 
       <Card className="shadow-xl">
         <CardHeader>
-            {canFilter && (
-                <div className="flex items-center gap-2 border-b pb-4 mb-4 flex-wrap">
-                    <Button variant={filter === 'all' ? 'default' : 'outline'} onClick={() => setFilter('all')}>
-                        <Globe className="mr-2 h-4 w-4" /> All Tickets
-                    </Button>
-                    <Button variant={filter === 'mine' ? 'default' : 'outline'} onClick={() => setFilter('mine')}>
-                        <UserIcon className="mr-2 h-4 w-4" /> My Tickets
-                    </Button>
-                    {user?.workgroup && (
-                        <Button variant={filter === 'queue' ? 'default' : 'outline'} onClick={() => setFilter('queue')}>
-                            <UsersIcon className="mr-2 h-4 w-4" /> My Queue
-                        </Button>
-                    )}
-                </div>
-            )}
             <CardTitle>Ticket List ({filteredTickets.length})</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
@@ -273,5 +277,7 @@ export default function OverviewPage() {
     </div>
   );
 }
+
+    
 
     
