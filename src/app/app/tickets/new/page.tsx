@@ -372,7 +372,7 @@ export default function CreateTicketPage() {
       }
 
       const ticketDocRef = doc(db, 'tickets', finalTicketId);
-      const ticketData: Omit<Ticket, 'id'> = {
+      const ticketData = {
         customerName: data.customerName,
         customerPhone: data.customerPhone,
         description: data.description,
@@ -388,8 +388,8 @@ export default function CreateTicketPage() {
         createdByUserId: user.id,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-        status: 'Open',
-        priority: 'Medium',
+        status: 'Open' as const,
+        priority: 'Medium' as const,
         slaStatus: null,
         history: [],
         assignedToUserId: assignToMe ? user.id : null,
@@ -759,3 +759,5 @@ export default function CreateTicketPage() {
     </div>
   );
 }
+
+    
