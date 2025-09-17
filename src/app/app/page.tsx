@@ -138,30 +138,24 @@ export default function DashboardPage() {
         if (isOpen) {
             totalOpenTicketsCount++;
             
-            // My Actionable Queue
             if (ticket.assignedToUserId === user.id) {
               myActionableQueueCount++;
             }
             
-            // Unassigned Tickets
             if (!ticket.assignedToUserId && !ticket.assignedToWorkgroupId) {
               unassignedTicketsCount++;
             }
 
-            // SLA Calculation
             if (ticket.slaDueDate) {
-              const slaDueDate = ticket.slaDueDate instanceof Timestamp ? ticket.slaDueDate.toDate() : new Date(ticket.slaDueDate as string);
+              const slaDueDate = new Date(ticket.slaDueDate);
               if (now > slaDueDate) {
-                // SLA is in the past, so it's overdue.
                 overdueTicketsCount++;
-              } else if (slaDueDate <= oneHourFromNow) {
-                // SLA is in the future but within the next hour, so it's at risk.
+              } else if (slaDueDate > now && slaDueDate < oneHourFromNow) {
                 slaAtRiskCount++;
               }
             }
         }
         
-        // Tickets Closed Today
         const closedOrResolvedDate = ticket.closedAt || ticket.resolvedAt;
         if ((ticket.status === 'Closed' || ticket.status === 'Resolved') && closedOrResolvedDate) {
           const closedDate = closedOrResolvedDate instanceof Timestamp ? closedOrResolvedDate.toDate() : new Date(closedOrResolvedDate as string);
@@ -404,5 +398,7 @@ export default function DashboardPage() {
     </div>
   );
 }
+
+    
 
     
