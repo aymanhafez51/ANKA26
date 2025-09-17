@@ -16,6 +16,9 @@ import { collection, query, onSnapshot, orderBy, Timestamp } from 'firebase/fire
 import type { Ticket } from '@/types';
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+
+type FilterType = 'isOpen' | 'isUnassigned' | 'isMine' | 'isMyGroup';
 
 export default function OverviewPage() {
   const { user } = useAuth();
@@ -24,13 +27,18 @@ export default function OverviewPage() {
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [totalOpenTickets, setTotalOpenTickets] = useState(0);
-  const [totalUnassignedTickets, setTotalUnassignedTickets] = useState(0);
+  const [metrics, setMetrics] = useState({
+    totalOpen: 0,
+    totalUnassigned: 0,
+    totalMine: 0,
+    totalMyGroup: 0,
+  });
   
   const [searchQuery, setSearchQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'mine' | 'queue'>('all');
+  const [activeFilters, setActiveFilters] = useState<Set<FilterType>>(new Set());
 
   useEffect(() => {
+    if (!user) return;
     setIsLoading(true);
     const ticketsCollectionRef = collection(db, 'tickets');
     const q = query(ticketsCollectionRef, orderBy('createdAt', 'desc'));
@@ -39,6 +47,8 @@ export default function OverviewPage() {
       const fetchedTickets: Ticket[] = [];
       let openCount = 0;
       let unassignedCount = 0;
+      let mineCount = 0;
+      let myGroupCount = 0;
 
       querySnapshot.forEach((doc) => {
         const data = doc.data();
@@ -62,18 +72,29 @@ export default function OverviewPage() {
         } as Ticket;
         
         fetchedTickets.push(ticket);
+        const isOpen = ticket.status !== 'Resolved' && ticket.status !== 'Closed';
 
-        if (ticket.status !== 'Resolved' && ticket.status !== 'Closed') {
+        if (isOpen) {
           openCount++;
           if (!ticket.assignedToUserId && !ticket.assignedToWorkgroupId) {
             unassignedCount++;
+          }
+          if (ticket.assignedToUserId === user.id) {
+            mineCount++;
+          }
+          if (user.workgroup && ticket.assignedToWorkgroupId === user.workgroup) {
+            myGroupCount++;
           }
         }
       });
 
       setTickets(fetchedTickets);
-      setTotalOpenTickets(openCount);
-      setTotalUnassignedTickets(unassignedCount);
+      setMetrics({
+          totalOpen: openCount,
+          totalUnassigned: unassignedCount,
+          totalMine: mineCount,
+          totalMyGroup: myGroupCount,
+      });
       setIsLoading(false);
     }, (error) => {
       console.error("Error fetching tickets: ", error);
@@ -86,7 +107,23 @@ export default function OverviewPage() {
     });
 
     return () => unsubscribe();
-  }, [toast]);
+  }, [toast, user]);
+  
+  const handleFilterToggle = (filter: FilterType) => {
+    setActiveFilters(prev => {
+        const newFilters = new Set(prev);
+        if (newFilters.has(filter)) {
+            newFilters.delete(filter);
+        } else {
+            newFilters.add(filter);
+        }
+        return newFilters;
+    });
+  };
+
+  const clearFilters = () => {
+    setActiveFilters(new Set());
+  };
   
   const filteredTickets = useMemo(() => {
     const lowercasedQuery = searchQuery.toLowerCase().trim();
@@ -98,18 +135,35 @@ export default function OverviewPage() {
         (ticket.id.toLowerCase().includes(lowercasedQuery));
 
       if (!matchesSearch) return false;
+      
+      if (activeFilters.size === 0) return true;
 
-      switch (filter) {
-        case 'mine':
-          return ticket.assignedToUserId === user?.id;
-        case 'queue':
-          return !!user?.workgroup && ticket.assignedToWorkgroupId === user.workgroup;
-        case 'all':
-        default:
-          return true;
-      }
+      const checks = {
+          isOpen: ticket.status !== 'Resolved' && ticket.status !== 'Closed',
+          isUnassigned: !ticket.assignedToUserId && !ticket.assignedToWorkgroupId,
+          isMine: ticket.assignedToUserId === user?.id,
+          isMyGroup: !!user?.workgroup && ticket.assignedToWorkgroupId === user.workgroup,
+      };
+      
+      return Array.from(activeFilters).every(filter => checks[filter]);
     });
-  }, [searchQuery, tickets, filter, user]);
+  }, [searchQuery, tickets, activeFilters, user]);
+
+  const pageTitle = useMemo(() => {
+    if (activeFilters.size === 0) return 'All System Tickets';
+    
+    const titles = [];
+    if(activeFilters.has('isOpen')) titles.push('Open');
+    if(activeFilters.has('isMine')) titles.push('My');
+    else if(activeFilters.has('isMyGroup')) titles.push('My Group\'s');
+    
+    if(activeFilters.has('isUnassigned')) titles.push('Unassigned');
+
+    if (titles.length === 0) return 'Filtered Tickets';
+
+    return `${titles.join(' & ')} Tickets`;
+
+  }, [activeFilters]);
 
 
   const getAssignedToDisplay = (ticket: Ticket): string => {
@@ -121,22 +175,22 @@ export default function OverviewPage() {
     }
     return 'Unassigned';
   };
+  
+  const filterCards: { title: string; metric: keyof typeof metrics; icon: React.ElementType; filter: FilterType | null }[] = [
+    { title: 'All Tickets', metric: null, icon: Globe, filter: null },
+    { title: 'Open Tickets', metric: 'totalOpen', icon: FolderOpen, filter: 'isOpen' },
+    { title: 'Unassigned', metric: 'totalUnassigned', icon: Inbox, filter: 'isUnassigned' },
+    { title: 'Assigned To Me', metric: 'totalMine', icon: UserIcon, filter: 'isMine' },
+    ...(user?.workgroup ? [{ title: 'Assigned To My Group', metric: 'totalMyGroup', icon: UsersIcon, filter: 'isMyGroup' as FilterType }] : []),
+  ];
 
   const showEmptyState = !isLoading && filteredTickets.length === 0;
-
-  const pageTitles = {
-    all: 'All System Tickets',
-    mine: 'My Assigned Tickets',
-    queue: 'My Workgroup Queue'
-  };
-
-  const canFilter = user && (user.role === 'Supervisor' || user.role === 'CSC Agent');
 
   return (
     <div className="flex flex-col gap-6 py-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h1 className="text-3xl font-bold tracking-tight font-headline">
-          {pageTitles[filter]}
+          {pageTitle}
         </h1>
         <div className="flex items-center gap-2">
           <div className="relative">
@@ -158,46 +212,29 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Open Tickets</CardTitle>
-            <FolderOpen className="h-5 w-5 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : totalOpenTickets}</div>
-            <p className="text-xs text-muted-foreground pt-1">Currently active and pending</p>
-          </CardContent>
-        </Card>
-        <Card className="shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Unassigned Tickets</CardTitle>
-            <Inbox className="h-5 w-5 text-accent" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : totalUnassignedTickets}</div>
-            <p className="text-xs text-muted-foreground pt-1">Waiting for assignment</p>
-          </CardContent>
-        </Card>
-         {canFilter && (
-            <Card className="shadow-lg md:col-span-2 lg:col-span-2 flex items-center justify-center">
-                <CardContent className="pt-6">
-                    <div className="flex items-center gap-2 flex-wrap justify-center">
-                        <Button variant={filter === 'all' ? 'default' : 'outline'} onClick={() => setFilter('all')} size="lg">
-                            <Globe className="mr-2 h-4 w-4" /> All Tickets
-                        </Button>
-                        <Button variant={filter === 'mine' ? 'default' : 'outline'} onClick={() => setFilter('mine')} size="lg">
-                            <UserIcon className="mr-2 h-4 w-4" /> My Tickets
-                        </Button>
-                        {user?.workgroup && (
-                            <Button variant={filter === 'queue' ? 'default' : 'outline'} onClick={() => setFilter('queue')} size="lg">
-                                <UsersIcon className="mr-2 h-4 w-4" /> My Queue
-                            </Button>
-                        )}
-                    </div>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+        {filterCards.map(({ title, metric, icon: Icon, filter }) => (
+            <Card
+                key={title}
+                className={cn(
+                    'shadow-lg hover:shadow-xl transition-all cursor-pointer',
+                    filter && activeFilters.has(filter) ? 'ring-2 ring-primary bg-primary/10' : 'bg-card'
+                )}
+                onClick={() => filter ? handleFilterToggle(filter) : clearFilters()}
+            >
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium">{title}</CardTitle>
+                    <Icon className="h-5 w-5 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                    {metric && (
+                        <div className="text-3xl font-bold">
+                            {isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : metrics[metric]}
+                        </div>
+                    )}
                 </CardContent>
             </Card>
-        )}
+        ))}
       </div>
 
       <Card className="shadow-xl">
@@ -212,8 +249,8 @@ export default function OverviewPage() {
           ) : showEmptyState ? (
             <div className="flex flex-col items-center justify-center h-60 border-2 border-dashed rounded-md">
               <Info className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-muted-foreground text-lg">{searchQuery ? 'No Tickets Found' : 'No tickets in this view.'}</p>
-              <p className="text-muted-foreground text-sm">{searchQuery ? `Your search for "${searchQuery}" did not return any results.` : 'Try a different filter or create a new ticket.'}</p>
+              <p className="text-muted-foreground text-lg">{searchQuery || activeFilters.size > 0 ? 'No Tickets Found' : 'No tickets in this view.'}</p>
+              <p className="text-muted-foreground text-sm">{searchQuery || activeFilters.size > 0 ? 'Your search or filters did not return any results.' : 'Try creating a new ticket.'}</p>
             </div>
           ) : (
             <Table>
