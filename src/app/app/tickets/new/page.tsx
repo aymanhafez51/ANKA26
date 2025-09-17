@@ -20,7 +20,7 @@ import { collection, serverTimestamp, doc, setDoc, query, orderBy, onSnapshot, w
 import type { Ticket, TicketAttachment, CTIMapping } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
-import { format } from 'date-fns';
+import { format, addHours } from 'date-fns';
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 
 const MAX_FILES = 5;
@@ -372,7 +372,16 @@ export default function CreateTicketPage() {
       }
 
       const ticketDocRef = doc(db, 'tickets', finalTicketId);
-      const ticketData = {
+      
+      const ctiMapping = ctiMappings.find(m => m.reason === data.reason && m.category === data.category && m.type === data.type);
+      const slaHours = ctiMapping?.slaDurationHours;
+      const creationTime = new Date();
+      let slaDueDate = null;
+      if (slaHours) {
+        slaDueDate = addHours(creationTime, slaHours);
+      }
+
+      const ticketData: Omit<Ticket, 'id' | 'createdAt' | 'updatedAt'> & { createdAt: any, updatedAt: any } = {
         customerName: data.customerName,
         customerPhone: data.customerPhone,
         description: data.description,
@@ -386,11 +395,12 @@ export default function CreateTicketPage() {
         address: data.address || '',
         attachments: uploadedAttachments,
         createdByUserId: user.id,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+        createdAt: Timestamp.fromDate(creationTime),
+        updatedAt: Timestamp.fromDate(creationTime),
         status: 'Open' as const,
         priority: 'Medium' as const,
-        slaStatus: null,
+        slaStatus: slaDueDate ? 'On Track' : null,
+        slaDueDate: slaDueDate ? Timestamp.fromDate(slaDueDate) : null,
         history: [],
         assignedToUserId: assignToMe ? user.id : null,
         assignedToUserName: assignToMe ? user.name : null,
