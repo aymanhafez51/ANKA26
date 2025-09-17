@@ -12,7 +12,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { db } from '@/lib/firebase';
 import { collection, query, onSnapshot, where, Timestamp } from 'firebase/firestore';
 import type { Ticket } from '@/types';
-import { format, formatDistanceToNow, isToday, subDays, addDays, startOfDay, endOfDay } from 'date-fns';
+import { format, formatDistanceToNow, isToday, subDays, addDays, startOfDay, endOfDay, addHours } from 'date-fns';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -127,7 +127,7 @@ export default function DashboardPage() {
       
       const fetchedTickets: Ticket[] = [];
       const now = new Date();
-      const twentyFourHoursFromNow = addDays(now, 1);
+      const oneHourFromNow = addHours(now, 1);
 
       querySnapshot.forEach((doc) => {
         const ticket = { id: doc.id, ...doc.data() } as Ticket;
@@ -154,8 +154,8 @@ export default function DashboardPage() {
               if (now > slaDueDate) {
                 // SLA is in the past, so it's overdue.
                 overdueTicketsCount++;
-              } else if (slaDueDate <= twentyFourHoursFromNow) {
-                // SLA is in the future but within the next 24 hours, so it's at risk.
+              } else if (slaDueDate <= oneHourFromNow) {
+                // SLA is in the future but within the next hour, so it's at risk.
                 slaAtRiskCount++;
               }
             }
@@ -404,3 +404,5 @@ export default function DashboardPage() {
     </div>
   );
 }
+
+    
