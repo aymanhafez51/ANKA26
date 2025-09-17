@@ -371,7 +371,7 @@ export default function ReportsPage() {
         </div>
 
 
-      {renderColumnChart("Tickets by Reason", reasonData, 'reason', 'hsl(var(--chart-4))')}
+      {renderColumnChart(`Tickets by Reason (${filteredTickets.length})`, reasonData, 'reason', 'hsl(var(--chart-4))')}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="shadow-lg">
