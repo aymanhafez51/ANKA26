@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState } from 'react';
@@ -5,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
+import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -17,12 +19,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
 import { APP_NAME } from '@/config/site';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Lock, Mail, Sparkles } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { auth, db } from '@/lib/firebase';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc, Timestamp } from 'firebase/firestore';
 import type { User } from '@/types';
+import { useMouseParallax } from '@/hooks/use-mouse-parallax';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 const loginFormSchema = z.object({
   email: z.string().email('Invalid email address').min(1, 'Email is required'),
@@ -36,6 +40,10 @@ export default function LoginPage() {
   const { login: contextLogin } = useAuth();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
+  const isMobile = useIsMobile();
+  
+  // Custom hook for mouse tracking effects
+  const { rotateX, rotateY, translateX, translateY } = useMouseParallax();
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
@@ -80,11 +88,8 @@ export default function LoginPage() {
           });
           router.push('/app');
         } else {
-          // This case should ideally not happen if sign-up guarantees a Firestore doc
           throw new Error('User profile not found in database.');
         }
-      } else {
-         throw new Error('Firebase user not found after sign-in.');
       }
     } catch (error: any) {
       console.error('Login error:', error);
@@ -107,53 +112,123 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-md shadow-xl bg-card">
-        <CardHeader className="space-y-1 text-center">
-          <div className="flex justify-center mb-4">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-12 w-12 text-primary"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path></svg>
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#020202] flex items-center justify-center p-4">
+      {/* Premium Background Effects */}
+      {!isMobile && (
+        <div className="absolute inset-0 z-0 pointer-events-none">
+          <motion.div 
+            style={{ x: translateX, y: translateY }}
+            className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] rounded-full bg-primary/10 blur-[120px]"
+          />
+          <motion.div 
+            style={{ x: translateY, y: translateX }}
+            className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] rounded-full bg-accent/10 blur-[120px]"
+          />
+          {/* Subtle grid pattern */}
+          <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)]" />
+        </div>
+      )}
+
+      {/* Main Content Wrapper */}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+        style={!isMobile ? { rotateX, rotateY, perspective: 1000 } : {}}
+        className="z-10 w-full max-w-md"
+      >
+        <Card className="relative border-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_0_50px_-12px_rgba(0,0,0,0.5)] overflow-hidden group">
+          {/* Light reflection effect */}
+          <div className="absolute inset-0 pointer-events-none bg-gradient-to-tr from-transparent via-white/[0.03] to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 ease-in-out" />
+          
+          <CardHeader className="space-y-2 text-center pb-8 pt-10">
+            <motion.div 
+              initial={{ rotate: -10, scale: 0.8 }}
+              animate={{ rotate: 0, scale: 1 }}
+              transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
+              className="flex justify-center mb-6"
+            >
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-primary/20 to-accent/20 border border-white/10 backdrop-blur-sm shadow-inner">
+                <Sparkles className="h-8 w-8 text-primary shadow-primary/50" />
+              </div>
+            </motion.div>
+            <CardTitle className="text-3xl font-bold tracking-tight text-white drop-shadow-sm">{APP_NAME}</CardTitle>
+            <CardDescription className="text-zinc-400 text-base">
+              Securely access your workflow management system.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="px-8">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+              <div className="space-y-2">
+                <Label htmlFor="email" className="text-zinc-400 text-xs font-semibold uppercase tracking-widest pl-1">Email Address</Label>
+                <div className="relative group/input">
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within/input:text-primary transition-colors" />
+                  <Input
+                    id="email"
+                    type="email"
+                    {...form.register('email')}
+                    className="bg-white/[0.03] border-white/10 text-white pl-10 h-12 focus:ring-2 focus:ring-primary/20 focus:border-primary/40 transition-all placeholder:text-zinc-600"
+                    placeholder="john@example.com"
+                    disabled={isLoading}
+                  />
+                </div>
+                {form.formState.errors.email && (
+                  <p className="text-[11px] text-red-400 mt-1.5 pl-1 font-medium">{form.formState.errors.email.message}</p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="password" className="text-zinc-400 text-xs font-semibold uppercase tracking-widest pl-1">Password</Label>
+                <div className="relative group/input">
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 group-focus-within/input:text-primary transition-colors" />
+                  <Input
+                    id="password"
+                    type="password"
+                    {...form.register('password')}
+                    className="bg-white/[0.03] border-white/10 text-white pl-10 h-12 focus:ring-2 focus:ring-primary/20 focus:border-primary/40 transition-all placeholder:text-zinc-600"
+                    placeholder="••••••••"
+                    disabled={isLoading}
+                  />
+                </div>
+                {form.formState.errors.password && (
+                  <p className="text-[11px] text-red-400 mt-1.5 pl-1 font-medium">{form.formState.errors.password.message}</p>
+                )}
+              </div>
+
+              <motion.div
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
+              >
+                <Button 
+                  type="submit" 
+                  className="w-full h-12 bg-primary hover:bg-primary/90 text-white font-bold rounded-xl shadow-[0_0_20px_-5px_rgba(var(--primary),0.4)] transition-all relative overflow-hidden" 
+                  disabled={isLoading}
+                >
+                  {isLoading ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : (
+                    <span className="flex items-center gap-2">
+                      Authentication <Sparkles className="h-4 w-4" />
+                    </span>
+                  )}
+                </Button>
+              </motion.div>
+            </form>
+          </CardContent>
+          
+          <div className="px-8 pb-10 pt-6">
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t border-white/[0.05]" />
+              </div>
+              <div className="relative flex justify-center text-[10px] uppercase tracking-[0.2em] font-bold">
+                <span className="bg-transparent px-3 text-zinc-600">Enterprise Security</span>
+              </div>
+            </div>
           </div>
-          <CardTitle className="text-3xl font-bold text-primary">{APP_NAME}</CardTitle>
-          <CardDescription className="text-muted-foreground">
-            Welcome back! Please log in to your account.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                {...form.register('email')}
-                className="bg-input border-border focus:ring-primary"
-                placeholder="you@example.com"
-                disabled={isLoading}
-              />
-              {form.formState.errors.email && (
-                <p className="text-sm text-destructive">{form.formState.errors.email.message}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                {...form.register('password')}
-                className="bg-input border-border focus:ring-primary"
-                placeholder="••••••••"
-                disabled={isLoading}
-              />
-              {form.formState.errors.password && (
-                <p className="text-sm text-destructive">{form.formState.errors.password.message}</p>
-              )}
-            </div>
-            <Button type="submit" className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={isLoading}>
-              {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Log In'}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+        </Card>
+      </motion.div>
     </div>
   );
 }
