@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
@@ -17,6 +16,7 @@ import type { Ticket } from '@/types';
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { motion } from 'framer-motion';
 
 type FilterType = 'isOpen' | 'isUnassigned' | 'isMine' | 'isMyGroup';
 
@@ -176,7 +176,7 @@ export default function OverviewPage() {
     return 'Unassigned';
   };
   
-  const filterCards: { title: string; metric: keyof typeof metrics; icon: React.ElementType; filter: FilterType | null }[] = [
+  const filterCards: { title: string; metric: keyof typeof metrics | null; icon: React.ElementType; filter: FilterType | null }[] = [
     { title: 'All Tickets', metric: null, icon: Globe, filter: null },
     { title: 'Open Tickets', metric: 'totalOpen', icon: FolderOpen, filter: 'isOpen' },
     { title: 'Unassigned', metric: 'totalUnassigned', icon: Inbox, filter: 'isUnassigned' },
@@ -189,7 +189,7 @@ export default function OverviewPage() {
   return (
     <div className="flex flex-col gap-6 py-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-3xl font-bold tracking-tight font-headline">
+        <h1 className="text-3xl font-bold tracking-tight font-headline text-primary">
           {pageTitle}
         </h1>
         <div className="flex items-center gap-2">
@@ -214,26 +214,41 @@ export default function OverviewPage() {
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
         {filterCards.map(({ title, metric, icon: Icon, filter }) => (
-            <Card
+            <motion.div
                 key={title}
-                className={cn(
-                    'shadow-lg hover:shadow-xl transition-all cursor-pointer',
-                    filter && activeFilters.has(filter) ? 'ring-2 ring-primary bg-primary/10' : 'bg-card'
-                )}
-                onClick={() => filter ? handleFilterToggle(filter) : clearFilters()}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                className="h-full"
             >
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">{title}</CardTitle>
-                    <Icon className="h-5 w-5 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                    {metric && (
-                        <div className="text-3xl font-bold">
-                            {isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : metrics[metric]}
-                        </div>
+                <Card
+                    className={cn(
+                        'shadow-lg hover:shadow-xl transition-all cursor-pointer h-full border-2',
+                        (filter && activeFilters.has(filter)) || (!filter && activeFilters.size === 0) 
+                            ? 'border-primary bg-primary/5 ring-1 ring-primary' 
+                            : 'border-transparent bg-card'
                     )}
-                </CardContent>
-            </Card>
+                    onClick={() => filter ? handleFilterToggle(filter) : clearFilters()}
+                >
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">{title}</CardTitle>
+                        <Icon className={cn(
+                            "h-5 w-5",
+                            (filter && activeFilters.has(filter)) || (!filter && activeFilters.size === 0) ? "text-primary" : "text-muted-foreground"
+                        )} />
+                    </CardHeader>
+                    <CardContent>
+                        {metric !== null ? (
+                            <div className="text-3xl font-bold">
+                                {isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : metrics[metric]}
+                            </div>
+                        ) : (
+                            <div className="text-sm text-muted-foreground pt-2">
+                                Showing all activity
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+            </motion.div>
         ))}
       </div>
 
@@ -253,61 +268,65 @@ export default function OverviewPage() {
               <p className="text-muted-foreground text-sm">{searchQuery || activeFilters.size > 0 ? 'Your search or filters did not return any results.' : 'Try creating a new ticket.'}</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-[100px] sm:w-auto">Ticket ID</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead className="hidden md:table-cell">Reason</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Creator</TableHead>
-                  <TableHead>Assigned</TableHead>
-                  <TableHead className="text-right hidden sm:table-cell">Created</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredTickets.map((ticket) => (
-                  <TableRow 
-                    key={ticket.id} 
-                    onClick={() => router.push(`/app/tickets/${ticket.id}`)}
-                    className="cursor-pointer"
-                  >
-                    <TableCell>
-                      <Badge variant="default" className="font-semibold truncate">
-                        {ticket.id}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="font-medium">{ticket.customerName}</TableCell>
-                    <TableCell className="hidden md:table-cell">{ticket.reason}</TableCell>
-                    <TableCell>
-                       <Badge
-                        variant={
-                          ticket.status === 'Resolved' || ticket.status === 'Closed'
-                            ? 'outline'
-                            : ticket.status === 'On Hold'
-                            ? 'secondary'
-                            : 'default'
-                        }
-                        className={
-                            ticket.status === 'Open' ? 'bg-primary/10 text-primary border-primary/50' :
-                            ticket.status === 'On Hold' ? 'bg-yellow-500/20 text-yellow-700 border-yellow-500/50' :
-                            ''
-                        }
-                      >
-                        {ticket.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{ticket.createdByUserName || 'N/A'}</TableCell>
-                    <TableCell>
-                       <Badge variant="outline">{getAssignedToDisplay(ticket)}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right hidden sm:table-cell">
-                      {ticket.createdAt ? format(new Date(ticket.createdAt), 'dd MMM yy, HH:mm') : 'N/A'}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <div className="overflow-x-auto">
+                <Table>
+                <TableHeader>
+                    <TableRow>
+                    <TableHead className="w-[100px] sm:w-auto">Ticket ID</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead className="hidden md:table-cell">Reason</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Creator</TableHead>
+                    <TableHead>Assigned</TableHead>
+                    <TableHead className="text-right hidden sm:table-cell">Created</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {filteredTickets.map((ticket) => (
+                    <TableRow 
+                        key={ticket.id} 
+                        onClick={() => router.push(`/app/tickets/${ticket.id}`)}
+                        className="cursor-pointer hover:bg-muted/50 transition-colors"
+                    >
+                        <TableCell>
+                        <Badge variant="default" className="font-semibold truncate">
+                            {ticket.id}
+                        </Badge>
+                        </TableCell>
+                        <TableCell className="font-medium">{ticket.customerName}</TableCell>
+                        <TableCell className="hidden md:table-cell">
+                            <span className="text-red-600 font-semibold">{ticket.reason}</span>
+                        </TableCell>
+                        <TableCell>
+                        <Badge
+                            variant={
+                            ticket.status === 'Resolved' || ticket.status === 'Closed'
+                                ? 'outline'
+                                : ticket.status === 'On Hold'
+                                ? 'secondary'
+                                : 'default'
+                            }
+                            className={
+                                ticket.status === 'Open' ? 'bg-primary/10 text-primary border-primary/50' :
+                                ticket.status === 'On Hold' ? 'bg-yellow-500/20 text-yellow-700 border-yellow-500/50' :
+                                ''
+                            }
+                        >
+                            {ticket.status}
+                        </Badge>
+                        </TableCell>
+                        <TableCell>{ticket.createdByUserName || 'N/A'}</TableCell>
+                        <TableCell>
+                        <Badge variant="outline">{getAssignedToDisplay(ticket)}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right hidden sm:table-cell">
+                        {ticket.createdAt ? format(new Date(ticket.createdAt), 'dd MMM yy, HH:mm') : 'N/A'}
+                        </TableCell>
+                    </TableRow>
+                    ))}
+                </TableBody>
+                </Table>
+            </div>
           )}
         </CardContent>
       </Card>
