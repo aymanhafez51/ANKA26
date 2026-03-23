@@ -203,12 +203,14 @@ export default function OverviewPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
-          <Button asChild variant="outline">
-            <Link href="/app/tickets/new">
-              <TicketPlus className="mr-2 h-4 w-4" />
-              Create Ticket
-            </Link>
-          </Button>
+          {user && user.role !== 'Owner' && (
+            <Button asChild variant="outline">
+              <Link href="/app/tickets/new">
+                <TicketPlus className="mr-2 h-4 w-4" />
+                Create Ticket
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 

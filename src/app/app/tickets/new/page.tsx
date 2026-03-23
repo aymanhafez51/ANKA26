@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -457,12 +456,12 @@ export default function CreateTicketPage() {
     );
   }
 
-  if (!isUserLoading && user && !['CSC Agent', 'Supervisor'].includes(user.role)) {
+  if (!isUserLoading && user && user.role === 'Owner') {
     return (
       <div className="flex flex-col items-center justify-center h-[calc(100vh-10rem)]">
         <ShieldAlert className="h-16 w-16 text-destructive mb-4" />
         <h2 className="text-2xl font-semibold mb-2">Access Denied</h2>
-        <p className="text-muted-foreground">You do not have permission to create tickets.</p>
+        <p className="text-muted-foreground">The Owner role does not have permission to create tickets.</p>
       </div>
     );
   }
@@ -475,7 +474,7 @@ export default function CreateTicketPage() {
     );
   }
   
-  const canAssignToSelf = user && ['CSC Agent', 'Supervisor'].includes(user.role);
+  const canAssignToSelf = user && user.role !== 'Owner';
 
   return (
     <div className="py-8 space-y-6">
