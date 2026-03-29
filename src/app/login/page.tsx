@@ -36,50 +36,64 @@ const loginFormSchema = z.object({
 type LoginFormValues = z.infer<typeof loginFormSchema>;
 
 /**
- * WaveBackground component that creates flowing ribbons of lines.
+ * WaveBackground component that creates flowing ribbons of lines with random spacing.
  */
 const WaveBackground = () => {
-  const lineCount = 15;
+  const lineCount = 12;
   const colors = ["#ec4899", "#a855f7"]; // Pink and Purple
 
+  // Pre-calculate line properties for visual variety and deterministic rendering after mount
+  // This ensures random spacing between lines without them being too close.
+  const lineProps = React.useMemo(() => 
+    Array.from({ length: lineCount }).map((_, i) => ({
+      id: i,
+      // Larger multiplier (25) + random jitter (20) creates significant "random" spacing
+      yOffset: i * 25 + Math.random() * 30, 
+      duration: 12 + Math.random() * 15,
+      delay: Math.random() * 5,
+      opacity: 0.15 + Math.random() * 0.35,
+      strokeWidth: 0.4 + Math.random() * 0.6
+    })), []);
+
   return (
-    <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none opacity-30">
+    <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none opacity-40">
       <motion.div
         animate={{ rotate: 360 }}
-        transition={{ duration: 120, repeat: Infinity, ease: "linear" }}
-        className="absolute inset-[-100%] flex items-center justify-center"
+        transition={{ duration: 150, repeat: Infinity, ease: "linear" }}
+        className="absolute inset-[-150%] flex items-center justify-center"
       >
         <div className="relative w-full h-full flex items-center justify-center">
-          {/* Top Wave Ribbon */}
-          <div className="absolute w-[200%] h-[400px]">
-            <svg viewBox="0 0 1440 320" preserveAspectRatio="none" className="w-full h-full">
+          {/* Main Wave Ribbon */}
+          <div className="absolute w-[200%] h-[600px]">
+            <svg viewBox="0 0 1440 400" preserveAspectRatio="none" className="w-full h-full">
               <defs>
                 <linearGradient id="waveGradient" x1="0%" y1="0%" x2="100%" y2="0%">
                   <stop offset="0%" stopColor={colors[0]} />
                   <stop offset="100%" stopColor={colors[1]} />
                 </linearGradient>
               </defs>
-              {Array.from({ length: lineCount }).map((_, i) => (
+              {lineProps.map((line) => (
                 <motion.path
-                  key={`wave-1-${i}`}
-                  d={`M0,160 C320,${160 + i * 5} 480,${100 - i * 5} 640,160 C800,220 960,${160 - i * 5} 1440,160`}
+                  key={`wave-1-${line.id}`}
+                  d={`M0,200 C320,${200 + line.yOffset} 480,${100 - line.yOffset} 640,200 C800,300 960,${200 - line.yOffset} 1440,200`}
                   stroke="url(#waveGradient)"
-                  strokeWidth="0.5"
+                  strokeWidth={line.strokeWidth}
                   fill="none"
                   initial={{ pathLength: 0, opacity: 0 }}
                   animate={{ 
                     pathLength: 1, 
-                    opacity: 0.5,
+                    opacity: line.opacity,
                     d: [
-                      `M0,160 C320,${160 + i * 10} 480,${100 - i * 5} 640,160 C800,220 960,${160 - i * 10} 1440,160`,
-                      `M0,160 C320,${100 - i * 5} 480,${220 + i * 10} 640,160 C800,100 960,${220 + i * 5} 1440,160`,
-                      `M0,160 C320,${160 + i * 10} 480,${100 - i * 5} 640,160 C800,220 960,${160 - i * 10} 1440,160`,
+                      `M0,200 C320,${200 + line.yOffset} 480,${100 - line.yOffset} 640,200 C800,300 960,${200 - line.yOffset} 1440,200`,
+                      `M0,200 C320,${100 - line.yOffset} 480,${300 + line.yOffset} 640,200 C800,100 960,${300 + line.yOffset} 1440,200`,
+                      `M0,200 C320,${200 + line.yOffset} 480,${100 - line.yOffset} 640,200 C800,300 960,${200 - line.yOffset} 1440,200`,
                     ]
                   }}
                   transition={{ 
-                    duration: 10 + i, 
+                    duration: line.duration, 
                     repeat: Infinity, 
-                    ease: "easeInOut" 
+                    ease: "easeInOut",
+                    delay: line.delay
                   }}
                 />
               ))}
@@ -87,26 +101,27 @@ const WaveBackground = () => {
           </div>
 
           {/* Cross Wave Ribbon */}
-          <div className="absolute w-[200%] h-[400px] rotate-45">
-            <svg viewBox="0 0 1440 320" preserveAspectRatio="none" className="w-full h-full opacity-60">
-              {Array.from({ length: lineCount }).map((_, i) => (
+          <div className="absolute w-[200%] h-[600px] rotate-90">
+            <svg viewBox="0 0 1440 400" preserveAspectRatio="none" className="w-full h-full opacity-60">
+              {lineProps.map((line) => (
                 <motion.path
-                  key={`wave-2-${i}`}
-                  d={`M0,160 C320,${120 + i * 8} 480,${200 - i * 4} 640,160 C800,120 960,${200 + i * 8} 1440,160`}
+                  key={`wave-2-${line.id}`}
+                  d={`M0,200 C320,${150 + line.yOffset} 480,${250 - line.yOffset} 640,200 C800,150 960,${250 + line.yOffset} 1440,200`}
                   stroke="url(#waveGradient)"
-                  strokeWidth="0.5"
+                  strokeWidth={line.strokeWidth}
                   fill="none"
                   animate={{ 
                     d: [
-                      `M0,160 C320,${120 + i * 8} 480,${200 - i * 4} 640,160 C800,120 960,${200 + i * 8} 1440,160`,
-                      `M0,160 C320,${200 - i * 4} 480,${120 + i * 8} 640,160 C800,200 960,${120 - i * 4} 1440,160`,
-                      `M0,160 C320,${120 + i * 8} 480,${200 - i * 4} 640,160 C800,120 960,${200 + i * 8} 1440,160`,
+                      `M0,200 C320,${150 + line.yOffset} 480,${250 - line.yOffset} 640,200 C800,150 960,${250 + line.yOffset} 1440,200`,
+                      `M0,200 C320,${250 - line.yOffset} 480,${150 + line.yOffset} 640,200 C800,250 960,${150 - line.yOffset} 1440,200`,
+                      `M0,200 C320,${150 + line.yOffset} 480,${250 - line.yOffset} 640,200 C800,150 960,${250 + line.yOffset} 1440,200`,
                     ]
                   }}
                   transition={{ 
-                    duration: 15 + i, 
+                    duration: line.duration * 1.2, 
                     repeat: Infinity, 
-                    ease: "easeInOut" 
+                    ease: "easeInOut",
+                    delay: line.delay * 0.5
                   }}
                 />
               ))}
