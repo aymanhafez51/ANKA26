@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -34,6 +34,89 @@ const loginFormSchema = z.object({
 });
 
 type LoginFormValues = z.infer<typeof loginFormSchema>;
+
+/**
+ * WaveBackground component that creates flowing ribbons of lines.
+ */
+const WaveBackground = () => {
+  const lineCount = 15;
+  const colors = ["#ec4899", "#a855f7"]; // Pink and Purple
+
+  return (
+    <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none opacity-30">
+      <motion.div
+        animate={{ rotate: 360 }}
+        transition={{ duration: 120, repeat: Infinity, ease: "linear" }}
+        className="absolute inset-[-100%] flex items-center justify-center"
+      >
+        <div className="relative w-full h-full flex items-center justify-center">
+          {/* Top Wave Ribbon */}
+          <div className="absolute w-[200%] h-[400px]">
+            <svg viewBox="0 0 1440 320" preserveAspectRatio="none" className="w-full h-full">
+              <defs>
+                <linearGradient id="waveGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor={colors[0]} />
+                  <stop offset="100%" stopColor={colors[1]} />
+                </linearGradient>
+              </defs>
+              {Array.from({ length: lineCount }).map((_, i) => (
+                <motion.path
+                  key={`wave-1-${i}`}
+                  d={`M0,160 C320,${160 + i * 5} 480,${100 - i * 5} 640,160 C800,220 960,${160 - i * 5} 1440,160`}
+                  stroke="url(#waveGradient)"
+                  strokeWidth="0.5"
+                  fill="none"
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ 
+                    pathLength: 1, 
+                    opacity: 0.5,
+                    d: [
+                      `M0,160 C320,${160 + i * 10} 480,${100 - i * 5} 640,160 C800,220 960,${160 - i * 10} 1440,160`,
+                      `M0,160 C320,${100 - i * 5} 480,${220 + i * 10} 640,160 C800,100 960,${220 + i * 5} 1440,160`,
+                      `M0,160 C320,${160 + i * 10} 480,${100 - i * 5} 640,160 C800,220 960,${160 - i * 10} 1440,160`,
+                    ]
+                  }}
+                  transition={{ 
+                    duration: 10 + i, 
+                    repeat: Infinity, 
+                    ease: "easeInOut" 
+                  }}
+                />
+              ))}
+            </svg>
+          </div>
+
+          {/* Cross Wave Ribbon */}
+          <div className="absolute w-[200%] h-[400px] rotate-45">
+            <svg viewBox="0 0 1440 320" preserveAspectRatio="none" className="w-full h-full opacity-60">
+              {Array.from({ length: lineCount }).map((_, i) => (
+                <motion.path
+                  key={`wave-2-${i}`}
+                  d={`M0,160 C320,${120 + i * 8} 480,${200 - i * 4} 640,160 C800,120 960,${200 + i * 8} 1440,160`}
+                  stroke="url(#waveGradient)"
+                  strokeWidth="0.5"
+                  fill="none"
+                  animate={{ 
+                    d: [
+                      `M0,160 C320,${120 + i * 8} 480,${200 - i * 4} 640,160 C800,120 960,${200 + i * 8} 1440,160`,
+                      `M0,160 C320,${200 - i * 4} 480,${120 + i * 8} 640,160 C800,200 960,${120 - i * 4} 1440,160`,
+                      `M0,160 C320,${120 + i * 8} 480,${200 - i * 4} 640,160 C800,120 960,${200 + i * 8} 1440,160`,
+                    ]
+                  }}
+                  transition={{ 
+                    duration: 15 + i, 
+                    repeat: Infinity, 
+                    ease: "easeInOut" 
+                  }}
+                />
+              ))}
+            </svg>
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+};
 
 export default function LoginPage() {
   const router = useRouter();
@@ -113,6 +196,9 @@ export default function LoginPage() {
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#020202] flex items-center justify-center p-4">
+      {/* Wave Background Lines */}
+      {!isMobile && <WaveBackground />}
+
       {/* Premium Background Effects */}
       {!isMobile && (
         <div className="absolute inset-0 z-0 pointer-events-none">
