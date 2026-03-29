@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -36,97 +36,67 @@ const loginFormSchema = z.object({
 type LoginFormValues = z.infer<typeof loginFormSchema>;
 
 /**
- * WaveBackground component that creates flowing ribbons of lines with random spacing.
+ * WaveBackground component that creates complex undulating ribbons of lines.
  */
 const WaveBackground = () => {
-  const lineCount = 12;
+  const lineCount = 15;
   const colors = ["#ec4899", "#a855f7"]; // Pink and Purple
 
-  // Pre-calculate line properties for visual variety and deterministic rendering after mount
-  // This ensures random spacing between lines without them being too close.
+  // Pre-calculate line properties for visual variety and deterministic rendering
   const lineProps = React.useMemo(() => 
     Array.from({ length: lineCount }).map((_, i) => ({
       id: i,
-      // Larger multiplier (25) + random jitter (20) creates significant "random" spacing
-      yOffset: i * 25 + Math.random() * 30, 
-      duration: 12 + Math.random() * 15,
-      delay: Math.random() * 5,
-      opacity: 0.15 + Math.random() * 0.35,
-      strokeWidth: 0.4 + Math.random() * 0.6
+      // Significant spacing between lines
+      yBase: 100 + i * 40 + Math.random() * 50,
+      yOffset: Math.random() * 60, 
+      duration: 10 + Math.random() * 12,
+      delay: Math.random() * -10, // Negative delay for staggered start
+      opacity: 0.1 + Math.random() * 0.3,
+      strokeWidth: 0.6 + Math.random() * 0.8,
+      amplitude: 30 + Math.random() * 70,
     })), []);
 
   return (
-    <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none opacity-40">
+    <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none opacity-50">
       <motion.div
         animate={{ rotate: 360 }}
-        transition={{ duration: 150, repeat: Infinity, ease: "linear" }}
+        transition={{ duration: 180, repeat: Infinity, ease: "linear" }}
         className="absolute inset-[-150%] flex items-center justify-center"
       >
         <div className="relative w-full h-full flex items-center justify-center">
-          {/* Main Wave Ribbon */}
-          <div className="absolute w-[200%] h-[600px]">
-            <svg viewBox="0 0 1440 400" preserveAspectRatio="none" className="w-full h-full">
-              <defs>
-                <linearGradient id="waveGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor={colors[0]} />
-                  <stop offset="100%" stopColor={colors[1]} />
-                </linearGradient>
-              </defs>
-              {lineProps.map((line) => (
-                <motion.path
-                  key={`wave-1-${line.id}`}
-                  d={`M0,200 C320,${200 + line.yOffset} 480,${100 - line.yOffset} 640,200 C800,300 960,${200 - line.yOffset} 1440,200`}
-                  stroke="url(#waveGradient)"
-                  strokeWidth={line.strokeWidth}
-                  fill="none"
-                  initial={{ pathLength: 0, opacity: 0 }}
-                  animate={{ 
-                    pathLength: 1, 
-                    opacity: line.opacity,
-                    d: [
-                      `M0,200 C320,${200 + line.yOffset} 480,${100 - line.yOffset} 640,200 C800,300 960,${200 - line.yOffset} 1440,200`,
-                      `M0,200 C320,${100 - line.yOffset} 480,${300 + line.yOffset} 640,200 C800,100 960,${300 + line.yOffset} 1440,200`,
-                      `M0,200 C320,${200 + line.yOffset} 480,${100 - line.yOffset} 640,200 C800,300 960,${200 - line.yOffset} 1440,200`,
-                    ]
-                  }}
-                  transition={{ 
-                    duration: line.duration, 
-                    repeat: Infinity, 
-                    ease: "easeInOut",
-                    delay: line.delay
-                  }}
-                />
-              ))}
-            </svg>
-          </div>
-
-          {/* Cross Wave Ribbon */}
-          <div className="absolute w-[200%] h-[600px] rotate-90">
-            <svg viewBox="0 0 1440 400" preserveAspectRatio="none" className="w-full h-full opacity-60">
-              {lineProps.map((line) => (
-                <motion.path
-                  key={`wave-2-${line.id}`}
-                  d={`M0,200 C320,${150 + line.yOffset} 480,${250 - line.yOffset} 640,200 C800,150 960,${250 + line.yOffset} 1440,200`}
-                  stroke="url(#waveGradient)"
-                  strokeWidth={line.strokeWidth}
-                  fill="none"
-                  animate={{ 
-                    d: [
-                      `M0,200 C320,${150 + line.yOffset} 480,${250 - line.yOffset} 640,200 C800,150 960,${250 + line.yOffset} 1440,200`,
-                      `M0,200 C320,${250 - line.yOffset} 480,${150 + line.yOffset} 640,200 C800,250 960,${150 - line.yOffset} 1440,200`,
-                      `M0,200 C320,${150 + line.yOffset} 480,${250 - line.yOffset} 640,200 C800,150 960,${250 + line.yOffset} 1440,200`,
-                    ]
-                  }}
-                  transition={{ 
-                    duration: line.duration * 1.2, 
-                    repeat: Infinity, 
-                    ease: "easeInOut",
-                    delay: line.delay * 0.5
-                  }}
-                />
-              ))}
-            </svg>
-          </div>
+          <svg viewBox="0 0 1440 800" preserveAspectRatio="none" className="w-full h-full">
+            <defs>
+              <linearGradient id="waveGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor={colors[0]} />
+                <stop offset="100%" stopColor={colors[1]} />
+              </linearGradient>
+            </defs>
+            {lineProps.map((line) => (
+              <motion.path
+                key={`wave-${line.id}`}
+                stroke="url(#waveGradient)"
+                strokeWidth={line.strokeWidth}
+                fill="none"
+                initial={{ pathLength: 0, opacity: 0 }}
+                animate={{ 
+                  pathLength: 1, 
+                  opacity: line.opacity,
+                  // Animate the 'd' attribute to create wave motion
+                  d: [
+                    `M0,${line.yBase} C200,${line.yBase + line.amplitude} 400,${line.yBase - line.amplitude} 600,${line.yBase} C800,${line.yBase + line.amplitude} 1000,${line.yBase - line.amplitude} 1200,${line.yBase} 1440,${line.yBase + line.yOffset}`,
+                    `M0,${line.yBase} C200,${line.yBase - line.amplitude} 400,${line.yBase + line.amplitude} 600,${line.yBase} C800,${line.yBase - line.amplitude} 1000,${line.yBase + line.amplitude} 1200,${line.yBase} 1440,${line.yBase - line.yOffset}`,
+                    `M0,${line.yBase} C200,${line.yBase + line.amplitude} 400,${line.yBase - line.amplitude} 600,${line.yBase} C800,${line.yBase + line.amplitude} 1000,${line.yBase - line.amplitude} 1200,${line.yBase} 1440,${line.yBase + line.yOffset}`,
+                  ]
+                }}
+                transition={{ 
+                  duration: line.duration, 
+                  repeat: Infinity, 
+                  ease: "easeInOut",
+                  delay: line.delay
+                }}
+              />
+            ))}
+          </svg>
         </div>
       </motion.div>
     </div>
@@ -140,13 +110,11 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const isMobile = useIsMobile();
   
-  // Hydration guard to avoid server/client mismatch
   const [isMounted, setIsMounted] = useState(false);
   useEffect(() => {
     setIsMounted(true);
   }, []);
 
-  // Custom hook for mouse tracking effects
   const { rotateX, rotateY, translateX, translateY } = useMouseParallax();
 
   const form = useForm<LoginFormValues>({
@@ -217,10 +185,10 @@ export default function LoginPage() {
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#020202] flex items-center justify-center p-4">
-      {/* Wave Background Lines - Only render on client to avoid hydration mismatch */}
+      {/* Wave Background Lines - Client only */}
       {isMounted && !isMobile && <WaveBackground />}
 
-      {/* Premium Background Effects - Only render on client */}
+      {/* Premium Background Effects */}
       {isMounted && !isMobile && (
         <div className="absolute inset-0 z-0 pointer-events-none">
           <motion.div 
@@ -231,7 +199,6 @@ export default function LoginPage() {
             style={{ x: translateY, y: translateX }}
             className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] rounded-full bg-accent/10 blur-[120px]"
           />
-          {/* Subtle grid pattern */}
           <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)]" />
         </div>
       )}
@@ -245,7 +212,6 @@ export default function LoginPage() {
         className="z-10 w-full max-w-md"
       >
         <Card className="relative border-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_0_50px_-12px_rgba(0,0,0,0.5)] overflow-hidden group">
-          {/* Light reflection effect */}
           <div className="absolute inset-0 pointer-events-none bg-gradient-to-tr from-transparent via-white/[0.03] to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000 ease-in-out" />
           
           <CardHeader className="space-y-2 text-center pb-8 pt-10">
