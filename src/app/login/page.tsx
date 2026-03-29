@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -125,6 +125,12 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const isMobile = useIsMobile();
   
+  // Hydration guard to avoid server/client mismatch
+  const [isMounted, setIsMounted] = useState(false);
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
   // Custom hook for mouse tracking effects
   const { rotateX, rotateY, translateX, translateY } = useMouseParallax();
 
@@ -196,11 +202,11 @@ export default function LoginPage() {
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#020202] flex items-center justify-center p-4">
-      {/* Wave Background Lines */}
-      {!isMobile && <WaveBackground />}
+      {/* Wave Background Lines - Only render on client to avoid hydration mismatch */}
+      {isMounted && !isMobile && <WaveBackground />}
 
-      {/* Premium Background Effects */}
-      {!isMobile && (
+      {/* Premium Background Effects - Only render on client */}
+      {isMounted && !isMobile && (
         <div className="absolute inset-0 z-0 pointer-events-none">
           <motion.div 
             style={{ x: translateX, y: translateY }}
@@ -220,7 +226,7 @@ export default function LoginPage() {
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-        style={!isMobile ? { rotateX, rotateY, perspective: 1000 } : {}}
+        style={isMounted && !isMobile ? { rotateX, rotateY, perspective: 1000 } : {}}
         className="z-10 w-full max-w-md"
       >
         <Card className="relative border-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_0_50px_-12px_rgba(0,0,0,0.5)] overflow-hidden group">
