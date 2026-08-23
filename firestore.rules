@@ -50,12 +50,12 @@ service cloud.firestore {
     
     match /workgroups/{id} {
       allow read: if isAuthenticated() && isSameCompany(resource.data);
-      allow write: if isAdmin() && isSameCompany(request.resource.data);
+      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none'));
     }
     
     match /ctiMappings/{id} {
       allow read: if isAuthenticated() && isSameCompany(resource.data);
-      allow write: if isAdmin() && isSameCompany(request.resource.data);
+      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none'));
     }
     
     match /notifications/{id} {
@@ -66,23 +66,23 @@ service cloud.firestore {
     // System list collections
     match /ticketCategories/{id} { 
       allow read: if isAuthenticated() && isSameCompany(resource.data); 
-      allow write: if isAdmin() && (isOwner() || getUserData().companyId == request.resource.data.companyId); 
+      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none')); 
     }
     match /ticketTypes/{id} { 
       allow read: if isAuthenticated() && isSameCompany(resource.data); 
-      allow write: if isAdmin() && (isOwner() || getUserData().companyId == request.resource.data.companyId); 
+      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none')); 
     }
     match /ticketSources/{id} { 
       allow read: if isAuthenticated() && isSameCompany(resource.data); 
-      allow write: if isAdmin() && (isOwner() || getUserData().companyId == request.resource.data.companyId); 
+      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none')); 
     }
     match /ticketServiceProducts/{id} { 
       allow read: if isAuthenticated() && isSameCompany(resource.data); 
-      allow write: if isAdmin() && (isOwner() || getUserData().companyId == request.resource.data.companyId); 
+      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none')); 
     }
     match /ticketLocations/{id} { 
       allow read: if isAuthenticated() && isSameCompany(resource.data); 
-      allow write: if isAdmin() && (isOwner() || getUserData().companyId == request.resource.data.companyId); 
+      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none')); 
     }
     match /counters/{id} { 
       allow read, write: if isAuthenticated(); 
