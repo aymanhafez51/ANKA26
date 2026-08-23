@@ -12,20 +12,29 @@ service cloud.firestore {
     }
     
     function isOwner() {
-      return isAuthenticated() && getUserData().role == 'Owner';
+      return isAuthenticated() && getUserData().get('role', 'Agent') == 'Owner';
     }
     
     function isAdmin() {
-      return isAuthenticated() && (getUserData().role == 'Admin' || getUserData().role == 'Owner');
+      let role = getUserData().get('role', 'Agent');
+      return isAuthenticated() && (role == 'Admin' || role == 'Owner');
     }
 
     function isSameCompany(data) {
-      return isAuthenticated() && (getUserData().companyId == data.companyId || isOwner());
+      let user = getUserData();
+      return isAuthenticated() && (
+        user.get('role', 'Agent') == 'Owner' || 
+        user.get('companyId', 'none') == data.get('companyId', 'none')
+      );
     }
 
     // Collection rules
     match /users/{userId} {
-      allow read: if isAuthenticated() && (request.auth.uid == userId || isSameCompany(resource.data) || isOwner());
+      allow read: if isAuthenticated() && (
+        request.auth.uid == userId || 
+        isOwner() || 
+        getUserData().get('companyId', 'none') == resource.data.get('companyId', 'none')
+      );
       allow write: if isAdmin();
     }
     
@@ -74,6 +83,8 @@ service cloud.firestore {
       allow read: if isAuthenticated() && isSameCompany(resource.data); 
       allow write: if isAdmin() && isSameCompany(request.resource.data); 
     }
-    match /counters/{id} { allow read, write: if isAuthenticated(); }
+    match /counters/{id} { 
+      allow read, write: if isAuthenticated(); 
+    }
   }
 }
