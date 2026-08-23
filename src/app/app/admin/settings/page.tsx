@@ -67,6 +67,8 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
     if (!user) return;
     setIsLoading(true);
     const itemsRef = collection(db, collectionName);
+    
+    // Multi-tenancy filtering
     const q = user.role === 'Owner' 
       ? query(itemsRef, orderBy('name', 'asc'))
       : query(itemsRef, where('companyId', '==', user.companyId), orderBy('name', 'asc'));
@@ -75,8 +77,10 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
       const fetchedItems: TItem[] = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TItem));
       setItems(fetchedItems);
       setIsLoading(false);
-    }, async () => {
-      errorEmitter.emit('permission-error', new FirestorePermissionError({ path: collectionName, operation: 'list' }));
+    }, async (error) => {
+      console.error(`Error loading ${collectionName}:`, error);
+      const permissionError = new FirestorePermissionError({ path: collectionName, operation: 'list' });
+      errorEmitter.emit('permission-error', permissionError);
       setIsLoading(false);
     });
     return () => unsubscribe();
@@ -97,29 +101,46 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
   const onSubmit = async (data: z.infer<TFormValues>) => {
     if (!user) return;
     setIsSubmitting(true);
+    
     try {
-      const submissionData: any = { ...data, companyId: user.companyId || 'global', updatedAt: serverTimestamp() };
+      const submissionData: any = { 
+        ...data, 
+        companyId: user.companyId || 'global', 
+        updatedAt: serverTimestamp() 
+      };
       
       if (editingItem) {
         const itemDocRef = doc(db, collectionName, editingItem.id);
         updateDoc(itemDocRef, submissionData)
           .catch(async () => {
-            errorEmitter.emit('permission-error', new FirestorePermissionError({ path: itemDocRef.path, operation: 'update', requestResourceData: submissionData }));
+            const permissionError = new FirestorePermissionError({ 
+              path: itemDocRef.path, 
+              operation: 'update', 
+              requestResourceData: submissionData 
+            });
+            errorEmitter.emit('permission-error', permissionError);
           });
-        toast({ title: `${itemNameSingular} Updated`, description: `"${(data as any).name}" updated.` });
+        toast({ title: `${itemNameSingular} Updated`, description: `"${(data as any).name}" has been updated.` });
       } else {
         if (isWorkgroup) submissionData.memberIds = [];
         submissionData.createdAt = serverTimestamp();
         addDoc(collection(db, collectionName), submissionData)
           .catch(async () => {
-            errorEmitter.emit('permission-error', new FirestorePermissionError({ path: collectionName, operation: 'create', requestResourceData: submissionData }));
+            const permissionError = new FirestorePermissionError({ 
+              path: collectionName, 
+              operation: 'create', 
+              requestResourceData: submissionData 
+            });
+            errorEmitter.emit('permission-error', permissionError);
           });
-        toast({ title: `${itemNameSingular} Added`, description: `"${(data as any).name}" added.` });
+        toast({ title: `${itemNameSingular} Added`, description: `"${(data as any).name}" has been added.` });
       }
+      
       setIsDialogOpen(false);
       form.reset(defaultFormValues);
     } catch (error) {
-      console.error(`Error saving ${itemNameSingular}:`, error);
+      console.error(`Error initiating ${itemNameSingular} save:`, error);
+      toast({ title: 'Error', description: 'Failed to save item. Please try again.', variant: 'destructive' });
     } finally {
       setIsSubmitting(false);
     }
@@ -132,9 +153,10 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
       const itemDocRef = doc(db, collectionName, itemToDelete.id);
       deleteDoc(itemDocRef)
         .catch(async () => {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({ path: itemDocRef.path, operation: 'delete' }));
+          const permissionError = new FirestorePermissionError({ path: itemDocRef.path, operation: 'delete' });
+          errorEmitter.emit('permission-error', permissionError);
         });
-      toast({ title: `${itemNameSingular} Deleted`, description: `"${itemToDelete.name}" deleted.` });
+      toast({ title: `${itemNameSingular} Deleted`, description: `"${itemToDelete.name}" has been removed.` });
       setItemToDelete(null);
     } catch (error) {
       console.error(`Error deleting ${itemNameSingular}:`, error);
@@ -145,10 +167,10 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
 
   return (
     <Card className="shadow-lg mt-4 border-primary/10">
-      <CardHeader className="flex flex-row justify-between items-center">
+      <CardHeader className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <CardTitle>Manage {itemNamePlural}</CardTitle>
-          <CardDescription>Scoped to your organization.</CardDescription>
+          <CardDescription>View and manage {itemNamePlural.toLowerCase()} for your organization.</CardDescription>
         </div>
         <Button onClick={() => handleOpenDialog()}><PlusCircle className="mr-2 h-5 w-5" /> Add {itemNameSingular}</Button>
       </CardHeader>
@@ -157,7 +179,7 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
           <div className="flex justify-center items-center h-40"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-40 border-2 border-dashed rounded-md">
-            <Info className="h-10 w-10 text-muted-foreground mb-3" /><p className="text-muted-foreground">No items found.</p>
+            <Info className="h-10 w-10 text-muted-foreground mb-3" /><p className="text-muted-foreground">No {itemNamePlural.toLowerCase()} found.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -179,7 +201,7 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
                       <AlertDialog>
                         <AlertDialogTrigger asChild><Button variant="ghost" size="icon" className="text-destructive" onClick={() => setItemToDelete(item)}><Trash2 className="h-4 w-4" /></Button></AlertDialogTrigger>
                         <AlertDialogContent>
-                          <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>Permanently delete "{itemToDelete?.name}".</AlertDialogDescription></AlertDialogHeader>
+                          <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This will permanently delete "{itemToDelete?.name}".</AlertDialogDescription></AlertDialogHeader>
                           <AlertDialogFooter><AlertDialogCancel onClick={() => setItemToDelete(null)}>Cancel</AlertDialogCancel><AlertDialogAction onClick={handleDeleteItem} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction></AlertDialogFooter>
                         </AlertDialogContent>
                       </AlertDialog>
@@ -194,10 +216,10 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
 
       <Dialog open={isDialogOpen} onOpenChange={(open) => { if (!open) { form.reset(defaultFormValues); setEditingItem(null); } setIsDialogOpen(open); }}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>{editingItem ? `Edit ${itemNameSingular}` : `Add New ${itemNameSingular}`}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{editingItem ? `Edit ${itemNameSingular}` : `Add New ${itemNameSingular}`}</DialogTitle><DialogDescription>Provide details for the {itemNameSingular.toLowerCase()}.</DialogDescription></DialogHeader>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-3">
-            <div><Label htmlFor="name">Name</Label><Input id="name" {...form.register('name')} /></div>
-            {isWorkgroup && (<div><Label htmlFor="description">Description</Label><Input id="description" {...form.register('description')} /></div>)}
+            <div className="space-y-2"><Label htmlFor="name">Name</Label><Input id="name" {...form.register('name')} placeholder="Enter name" disabled={isSubmitting} />{form.formState.errors.name && <p className="text-xs text-destructive">{form.formState.errors.name.message as string}</p>}</div>
+            {isWorkgroup && (<div className="space-y-2"><Label htmlFor="description">Description</Label><Input id="description" {...form.register('description')} placeholder="Optional description" disabled={isSubmitting} /></div>)}
             <DialogFooter className="pt-3">
               <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
               <Button type="submit" disabled={isSubmitting}>{isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Save'}</Button>
@@ -226,13 +248,13 @@ export default function SystemListsPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight font-headline">System Lists</h1>
-          <p className="text-muted-foreground">Manage organizational data lists.</p>
+          <p className="text-muted-foreground">Manage the core organizational data lists used across the system.</p>
         </div>
       </div>
 
       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-muted/30 p-4 rounded-xl border border-border/50 shadow-sm">
         <div className="flex items-center gap-2">
-          <ListFilter className="h-5 w-5 text-primary" /><Label htmlFor="list-selector" className="text-sm font-semibold whitespace-nowrap">Select list:</Label>
+          <ListFilter className="h-5 w-5 text-primary" /><Label htmlFor="list-selector" className="text-sm font-semibold whitespace-nowrap">Select list to manage:</Label>
         </div>
         <Select value={activeList} onValueChange={setActiveList}>
           <SelectTrigger id="list-selector" className="w-full sm:w-[300px] bg-background"><SelectValue /></SelectTrigger>
