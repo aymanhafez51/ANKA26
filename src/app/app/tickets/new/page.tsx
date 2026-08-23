@@ -1,6 +1,7 @@
+
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -9,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { triageTicket, TriageTicketOutput } from '@/ai/flows/ticket-triage';
 import { useAuth } from '@/contexts/AuthContext';
 import { Loader2, Save, Wand2, History, ExternalLink, ShieldAlert, Sparkles } from 'lucide-react';
@@ -21,9 +22,8 @@ import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
 import { format, addHours } from 'date-fns';
 import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-
-const MAX_FILES = 5;
-const MAX_FILE_SIZE_MB = 5;
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 const ticketFormSchema = z.object({
   customerName: z.string().min(1, 'Customer name is required'),
@@ -125,7 +125,8 @@ export default function CreateTicketPage() {
       const mapping = ctiMappings.find(m => m.reason === data.reason && m.category === data.category && m.type === data.type);
       const slaDue = mapping?.slaDurationHours ? Timestamp.fromDate(addHours(new Date(), mapping.slaDurationHours)) : null;
 
-      await setDoc(doc(db, 'tickets', ticketId), {
+      const ticketRef = doc(db, 'tickets', ticketId);
+      const ticketData = {
         ...data,
         companyId: user.companyId || 'global',
         attachments,
@@ -139,12 +140,25 @@ export default function CreateTicketPage() {
         slaStatus: slaDue ? 'On Track' : null,
         assignedToUserId: assignToMe ? user.id : null,
         assignedToUserName: assignToMe ? user.name : null,
-      });
+      };
+
+      setDoc(ticketRef, ticketData)
+        .catch(async (serverError) => {
+          const permissionError = new FirestorePermissionError({
+            path: ticketRef.path,
+            operation: 'create',
+            requestResourceData: ticketData,
+          });
+          errorEmitter.emit('permission-error', permissionError);
+        });
 
       toast({ title: 'Ticket Created', description: `ID: ${ticketId}` });
       form.reset();
       setAttachedFiles([]);
-    } catch (e: any) { toast({ title: 'Error', description: e.message, variant: 'destructive' }); }
+    } catch (e: any) { 
+      // Error handling for generic errors or transaction failures
+      toast({ title: 'Error', description: e.message, variant: 'destructive' }); 
+    }
     finally { setIsSubmitting(false); }
   };
 

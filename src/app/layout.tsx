@@ -1,3 +1,4 @@
+
 import type { Metadata } from 'next';
 import { Inter, Source_Code_Pro } from 'next/font/google';
 import './globals.css';
@@ -6,6 +7,7 @@ import { AuthProvider } from '@/contexts/AuthContext';
 import { NotificationProvider } from '@/contexts/NotificationContext';
 import { Toaster } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
+import { FirebaseErrorListener } from '@/components/FirebaseErrorListener';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -29,13 +31,6 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        {/* Original Google Fonts links are kept as per instructions,
-            but Next/Font is preferred for performance.
-            If specific Google Font links are needed, they should be added here.
-            For now, using next/font for Inter and Source Code Pro.
-        */}
-      </head>
       <body className={cn("font-body antialiased", inter.variable, sourceCodePro.variable)}>
         <ThemeProvider
           attribute="class"
@@ -45,6 +40,7 @@ export default function RootLayout({
         >
           <AuthProvider>
             <NotificationProvider>
+              <FirebaseErrorListener />
               {children}
               <Toaster />
             </NotificationProvider>

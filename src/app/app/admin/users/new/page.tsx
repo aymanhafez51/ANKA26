@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -21,6 +22,8 @@ import { doc, setDoc, serverTimestamp, collection, query, orderBy, onSnapshot, w
 import { ALL_ROLES } from '@/config/site';
 import type { User, Role, Company } from '@/types';
 import { Switch } from '@/components/ui/switch';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 const newUserFormSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -115,7 +118,7 @@ export default function NewUserPage() {
 
       const userDocRef = doc(db, 'users', firebaseUser.uid);
       
-      const newUserForFirestore: Omit<User, 'id' | 'createdAt' | 'updatedAt'> & { createdAt: any; updatedAt: any } = {
+      const newUserForFirestore = {
         name: data.name,
         email: firebaseUser.email!,
         role: data.role,
@@ -128,7 +131,15 @@ export default function NewUserPage() {
         updatedAt: serverTimestamp(),
       };
 
-      await setDoc(userDocRef, newUserForFirestore);
+      setDoc(userDocRef, newUserForFirestore)
+        .catch(async (serverError) => {
+          const permissionError = new FirestorePermissionError({
+            path: userDocRef.path,
+            operation: 'create',
+            requestResourceData: newUserForFirestore,
+          });
+          errorEmitter.emit('permission-error', permissionError);
+        });
 
       toast({
         title: 'User Created Successfully',
@@ -137,7 +148,6 @@ export default function NewUserPage() {
       router.push('/app/admin/users');
 
     } catch (error: any) {
-      console.error('Create user error:', error);
       toast({
         title: 'User Creation Failed',
         description: error.message || 'Failed to create user.',
