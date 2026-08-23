@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -189,6 +188,7 @@ export default function CTIMappingsPage() {
         toast({ title: 'Mapping Added', description: `New mapping for "${data.reason}" has been added.` });
       }
 
+      // Save to Firebase Storage as well
       if (mappingId) {
         const backupData = {
             ...submissionData,

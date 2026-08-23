@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -166,8 +165,6 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
       setIsSubmitting(false);
     }
   };
-
-  if (!targetCompanyId) return null;
 
   return (
     <Card className="shadow-lg mt-4 border-primary/10">

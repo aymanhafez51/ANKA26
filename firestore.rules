@@ -1,4 +1,3 @@
-
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -30,7 +29,7 @@ service cloud.firestore {
     }
 
     function isFromCompany(companyId) {
-      return isSignedIn() && getUserCompanyId() == companyId;
+      return isSignedIn() && (getUserCompanyId() == companyId || isOwner());
     }
 
     // --- Collection Rules ---
@@ -39,13 +38,13 @@ service cloud.firestore {
       allow read: if isSignedIn() && (
         request.auth.uid == userId || 
         isOwner() || 
-        isFromCompany(resource.data.get('companyId', 'none'))
+        getUserCompanyId() == resource.data.get('companyId', 'none')
       );
       allow create: if isSignedIn() && (
         isOwner() || 
         (
           isAdmin() && 
-          isFromCompany(request.resource.data.get('companyId', 'none')) &&
+          getUserCompanyId() == request.resource.data.get('companyId', 'none') &&
           request.resource.data.get('role', 'Agent') != 'Owner'
         )
       );
@@ -53,7 +52,7 @@ service cloud.firestore {
         isOwner() || 
         (
           isAdmin() && 
-          isFromCompany(request.resource.data.get('companyId', 'none')) &&
+          getUserCompanyId() == resource.data.get('companyId', 'none') &&
           request.resource.data.get('role', 'Agent') != 'Owner'
         )
       );
@@ -61,18 +60,9 @@ service cloud.firestore {
     }
     
     match /tickets/{ticketId} {
-      allow read: if isSignedIn() && (
-        isOwner() || 
-        isFromCompany(resource.data.get('companyId', 'none'))
-      );
-      allow create: if isSignedIn() && (
-        isOwner() || 
-        isFromCompany(request.resource.data.get('companyId', 'none'))
-      );
-      allow update, delete: if isSignedIn() && (
-        isOwner() || 
-        isFromCompany(resource.data.get('companyId', 'none'))
-      );
+      allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
+      allow create: if isSignedIn() && (isOwner() || isFromCompany(request.resource.data.get('companyId', 'none')));
+      allow update, delete: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
     }
     
     match /companies/{companyId} {
