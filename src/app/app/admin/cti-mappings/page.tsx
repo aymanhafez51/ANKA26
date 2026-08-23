@@ -10,14 +10,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { PlusCircle, Edit, Trash2, Loader2, Settings } from 'lucide-react';
+import { PlusCircle, Edit, Trash2, Loader2, Settings, Building2, Info } from 'lucide-react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp, where } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import type { CTIMapping } from '@/types';
+import type { CTIMapping, Company } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
@@ -40,15 +40,20 @@ export default function CTIMappingsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [mappings, setMappings] = useState<CTIMapping[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingMapping, setEditingMapping] = useState<CTIMapping | null>(null);
   const [mappingToDelete, setMappingToDelete] = useState<CTIMapping | null>(null);
 
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
   const [categories, setCategories] = useState<string[]>([]);
   const [types, setTypes] = useState<string[]>([]);
   const [workgroups, setWorkgroups] = useState<string[]>([]);
+
+  const isOwner = user?.role === 'Owner';
+  const effectiveCompanyId = isOwner ? selectedCompanyId : user?.companyId;
 
   const form = useForm<CTIMappingFormValues>({
     resolver: zodResolver(ctiMappingSchema),
@@ -64,23 +69,37 @@ export default function CTIMappingsPage() {
 
   useEffect(() => {
     if (!user) return;
+    if (isOwner) {
+      const unsub = onSnapshot(query(collection(db, 'companies'), orderBy('name', 'asc')), (snapshot) => {
+        setCompanies(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Company)));
+      });
+      return () => unsub();
+    }
+  }, [user, isOwner]);
+
+  useEffect(() => {
+    if (!user || (isOwner && !selectedCompanyId)) {
+      setMappings([]);
+      setCategories([]);
+      setTypes([]);
+      setWorkgroups([]);
+      return;
+    }
+
     setIsLoading(true);
     
     const filterByCompany = (colRef: any) => 
-      user.role === 'Owner' ? query(colRef, orderBy('name', 'asc')) : query(colRef, where('companyId', '==', user.companyId), orderBy('name', 'asc'));
+      query(colRef, where('companyId', '==', effectiveCompanyId), orderBy('name', 'asc'));
 
     const mappingsRef = collection(db, 'ctiMappings');
-    const mappingsQuery = user.role === 'Owner' 
-      ? query(mappingsRef, orderBy('reason', 'asc'))
-      : query(mappingsRef, where('companyId', '==', user.companyId), orderBy('reason', 'asc'));
+    const mappingsQuery = query(mappingsRef, where('companyId', '==', effectiveCompanyId), orderBy('reason', 'asc'));
 
     const unsubscribe = onSnapshot(mappingsQuery, (querySnapshot) => {
       const fetchedMappings: CTIMapping[] = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CTIMapping));
       setMappings(fetchedMappings);
       setIsLoading(false);
     }, async (error) => {
-      const permissionError = new FirestorePermissionError({ path: 'ctiMappings', operation: 'list' });
-      errorEmitter.emit('permission-error', permissionError);
+      errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ctiMappings', operation: 'list' }));
       setIsLoading(false);
     });
 
@@ -108,7 +127,7 @@ export default function CTIMappingsPage() {
       typeUnsubscribe();
       workgroupUnsubscribe();
     }
-  }, [user, toast]);
+  }, [user, effectiveCompanyId, isOwner, selectedCompanyId]);
 
   const handleOpenDialog = (mapping: CTIMapping | null = null) => {
     setEditingMapping(mapping);
@@ -131,12 +150,12 @@ export default function CTIMappingsPage() {
   };
 
   const onSubmit = async (data: CTIMappingFormValues) => {
-    if (!user) return;
+    if (!user || !effectiveCompanyId) return;
     setIsSubmitting(true);
     try {
       const submissionData: any = {
         ...data,
-        companyId: user.companyId || 'global',
+        companyId: effectiveCompanyId,
         updatedAt: serverTimestamp(),
       };
 
@@ -182,91 +201,122 @@ export default function CTIMappingsPage() {
     }
   };
 
-
   return (
     <div className="space-y-6 py-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight font-headline">CTI Mappings & Reason SLAs</h1>
-          <p className="text-muted-foreground">Manage ticket category, type, reason mappings scoped to your company.</p>
+          <h1 className="text-3xl font-bold tracking-tight font-headline">CTI Mappings</h1>
+          <p className="text-muted-foreground">Manage ticket categories, types, and reasons for specific organizations.</p>
         </div>
-        <Button onClick={() => handleOpenDialog()} size="lg">
+        <Button onClick={() => handleOpenDialog()} size="lg" disabled={isOwner && !selectedCompanyId}>
           <PlusCircle className="mr-2 h-5 w-5" /> Add New Mapping
         </Button>
       </div>
 
-      <Card className="shadow-xl">
-        <CardHeader>
-          <CardTitle>Current Mappings ({mappings.length})</CardTitle>
-          <CardDescription>Define ticket reasons and their specific SLA overrides.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="flex justify-center items-center h-60">
-              <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      {isOwner && (
+        <Card className="border-primary/20 bg-primary/5">
+          <CardHeader className="pb-3">
+            <div className="flex items-center gap-2">
+              <Building2 className="h-5 w-5 text-primary" />
+              <CardTitle className="text-lg">Select Company Context</CardTitle>
             </div>
-          ) : mappings.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-60 border-2 border-dashed rounded-md">
-              <Settings className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-muted-foreground text-lg">No CTI mappings found for your company.</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Reason</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Default Workgroup</TableHead>
-                    <TableHead>SLA (Hours)</TableHead>
-                    <TableHead>Escalation Email</TableHead>
-                    <TableHead className="text-right w-[100px]">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {mappings.map((mapping) => (
-                    <TableRow key={mapping.id}>
-                      <TableCell className="font-medium">{mapping.reason}</TableCell>
-                      <TableCell>{mapping.category}</TableCell>
-                      <TableCell>{mapping.type}</TableCell>
-                      <TableCell>{mapping.defaultWorkgroupId || 'N/A'}</TableCell>
-                      <TableCell>{mapping.slaDurationHours || 'N/A'}</TableCell>
-                      <TableCell>{mapping.breachEscalationEmail || 'N/A'}</TableCell>
-                      <TableCell className="text-right space-x-1">
-                        <Button variant="ghost" size="icon" title="Edit Mapping" className="h-8 w-8" onClick={() => handleOpenDialog(mapping)}>
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="icon" title="Delete Mapping" className="text-destructive hover:text-destructive h-8 w-8" onClick={() => setMappingToDelete(mapping)}>
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                This action will permanently delete the CTI mapping for reason "{mappingToDelete?.reason}".
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel onClick={() => setMappingToDelete(null)}>Cancel</AlertDialogCancel>
-                              <AlertDialogAction onClick={handleDeleteMapping} className="bg-destructive hover:bg-destructive/90">
-                                Delete Mapping
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      </TableCell>
+            <CardDescription>You must select a company to view or manage its CTI mappings.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Select value={selectedCompanyId} onValueChange={setSelectedCompanyId}>
+              <SelectTrigger className="w-full sm:w-[350px] bg-background">
+                <SelectValue placeholder="-- Choose a Company --" />
+              </SelectTrigger>
+              <SelectContent>
+                {companies.map(c => (
+                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
+      )}
+
+      {isOwner && !selectedCompanyId ? (
+        <div className="flex flex-col items-center justify-center h-80 border-2 border-dashed rounded-xl bg-muted/20">
+          <Building2 className="h-16 w-16 text-muted-foreground/40 mb-4" />
+          <h3 className="text-xl font-semibold text-muted-foreground">No Company Selected</h3>
+          <p className="text-muted-foreground max-w-sm text-center mt-2">Please select a company from the dropdown above to view its configuration.</p>
+        </div>
+      ) : (
+        <Card className="shadow-xl">
+          <CardHeader>
+            <CardTitle>Mappings List ({mappings.length})</CardTitle>
+            <CardDescription>Configuration for {isOwner ? companies.find(c => c.id === selectedCompanyId)?.name : 'your company'}.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <div className="flex justify-center items-center h-60">
+                <Loader2 className="h-12 w-12 animate-spin text-primary" />
+              </div>
+            ) : mappings.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-60 border-2 border-dashed rounded-md">
+                <Settings className="h-12 w-12 text-muted-foreground mb-4" />
+                <p className="text-muted-foreground text-lg">No mappings found for this selection.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Reason</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Default Workgroup</TableHead>
+                      <TableHead>SLA (Hours)</TableHead>
+                      <TableHead>Escalation Email</TableHead>
+                      <TableHead className="text-right w-[100px]">Actions</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                  </TableHeader>
+                  <TableBody>
+                    {mappings.map((mapping) => (
+                      <TableRow key={mapping.id}>
+                        <TableCell className="font-medium">{mapping.reason}</TableCell>
+                        <TableCell>{mapping.category}</TableCell>
+                        <TableCell>{mapping.type}</TableCell>
+                        <TableCell>{mapping.defaultWorkgroupId || 'N/A'}</TableCell>
+                        <TableCell>{mapping.slaDurationHours || 'N/A'}</TableCell>
+                        <TableCell>{mapping.breachEscalationEmail || 'N/A'}</TableCell>
+                        <TableCell className="text-right space-x-1">
+                          <Button variant="ghost" size="icon" title="Edit Mapping" className="h-8 w-8" onClick={() => handleOpenDialog(mapping)}>
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button variant="ghost" size="icon" title="Delete Mapping" className="text-destructive hover:text-destructive h-8 w-8" onClick={() => setMappingToDelete(mapping)}>
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  This action will permanently delete the CTI mapping for reason "{mappingToDelete?.reason}".
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel onClick={() => setMappingToDelete(null)}>Cancel</AlertDialogCancel>
+                                <AlertDialogAction onClick={handleDeleteMapping} className="bg-destructive hover:bg-destructive/90">
+                                  Delete Mapping
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Dialog open={isDialogOpen} onOpenChange={(open) => {
           if (!open) { form.reset(); setEditingMapping(null); }
@@ -276,7 +326,7 @@ export default function CTIMappingsPage() {
           <DialogHeader>
             <DialogTitle>{editingMapping ? 'Edit Mapping' : 'Add New Mapping'}</DialogTitle>
             <DialogDescription>
-              Associate a reason with Category/Type and set an SLA duration.
+              Associate a reason with Category/Type for {isOwner ? companies.find(c => c.id === selectedCompanyId)?.name : 'your company'}.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-4">

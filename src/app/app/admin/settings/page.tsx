@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -10,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { PlusCircle, Edit, Trash2, Loader2, Info, ListFilter, AlertCircle } from 'lucide-react';
+import { PlusCircle, Edit, Trash2, Loader2, Info, ListFilter, AlertCircle, Building2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -20,7 +21,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
-import type { Workgroup, TicketSourceItem, TicketServiceProductItem, TicketCategoryItem, TicketTypeItem, LocationItem } from '@/types';
+import type { Workgroup, TicketSourceItem, TicketServiceProductItem, TicketCategoryItem, TicketTypeItem, LocationItem, Company } from '@/types';
 
 const nameSchema = z.object({
   name: z.string().min(1, 'Name is required.'),
@@ -38,6 +39,7 @@ interface ManageListProps<TItem extends { id: string; name: string; description?
   itemSchema: TFormValues;
   defaultFormValues: z.infer<TFormValues>;
   isWorkgroup?: boolean;
+  targetCompanyId: string;
 }
 
 function ManageList<TItem extends { id: string; name: string; description?: string }, TFormValues extends z.ZodTypeAny>({
@@ -47,11 +49,12 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
   itemSchema,
   defaultFormValues,
   isWorkgroup = false,
+  targetCompanyId,
 }: ManageListProps<TItem, TFormValues>) {
   const { user } = useAuth();
   const { toast } = useToast();
   const [items, setItems] = useState<TItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [indexError, setIndexError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -64,15 +67,15 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
   });
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !targetCompanyId) {
+      setItems([]);
+      return;
+    }
     setIsLoading(true);
     setIndexError(false);
     const itemsRef = collection(db, collectionName);
     
-    // Multi-tenancy filtering
-    const q = user.role === 'Owner' 
-      ? query(itemsRef, orderBy('name', 'asc'))
-      : query(itemsRef, where('companyId', '==', user.companyId), orderBy('name', 'asc'));
+    const q = query(itemsRef, where('companyId', '==', targetCompanyId), orderBy('name', 'asc'));
 
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
       const fetchedItems: TItem[] = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TItem));
@@ -80,7 +83,6 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
       setIsLoading(false);
       setIndexError(false);
     }, async (error) => {
-      console.error(`Error loading ${collectionName}:`, error);
       if (error.code === 'failed-precondition' && error.message.includes('index')) {
         setIndexError(true);
       } else {
@@ -90,7 +92,7 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
       setIsLoading(false);
     });
     return () => unsubscribe();
-  }, [collectionName, user]);
+  }, [collectionName, user, targetCompanyId]);
 
   const handleOpenDialog = (item: TItem | null = null) => {
     setEditingItem(item);
@@ -105,13 +107,13 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
   };
 
   const onSubmit = async (data: z.infer<TFormValues>) => {
-    if (!user) return;
+    if (!user || !targetCompanyId) return;
     setIsSubmitting(true);
     
     try {
       const submissionData: any = { 
         ...data, 
-        companyId: user.companyId || 'global', 
+        companyId: targetCompanyId, 
         updatedAt: serverTimestamp() 
       };
       
@@ -119,12 +121,7 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
         const itemDocRef = doc(db, collectionName, editingItem.id);
         updateDoc(itemDocRef, submissionData)
           .catch(async () => {
-            const permissionError = new FirestorePermissionError({ 
-              path: itemDocRef.path, 
-              operation: 'update', 
-              requestResourceData: submissionData 
-            });
-            errorEmitter.emit('permission-error', permissionError);
+            errorEmitter.emit('permission-error', new FirestorePermissionError({ path: itemDocRef.path, operation: 'update', requestResourceData: submissionData }));
           });
         toast({ title: `${itemNameSingular} Updated`, description: `"${(data as any).name}" has been updated.` });
       } else {
@@ -132,12 +129,7 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
         submissionData.createdAt = serverTimestamp();
         addDoc(collection(db, collectionName), submissionData)
           .catch(async () => {
-            const permissionError = new FirestorePermissionError({ 
-              path: collectionName, 
-              operation: 'create', 
-              requestResourceData: submissionData 
-            });
-            errorEmitter.emit('permission-error', permissionError);
+            errorEmitter.emit('permission-error', new FirestorePermissionError({ path: collectionName, operation: 'create', requestResourceData: submissionData }));
           });
         toast({ title: `${itemNameSingular} Added`, description: `"${(data as any).name}" has been added.` });
       }
@@ -146,7 +138,7 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
       form.reset(defaultFormValues);
     } catch (error) {
       console.error(`Error initiating ${itemNameSingular} save:`, error);
-      toast({ title: 'Error', description: 'Failed to save item. Please try again.', variant: 'destructive' });
+      toast({ title: 'Error', description: 'Failed to save item.', variant: 'destructive' });
     } finally {
       setIsSubmitting(false);
     }
@@ -159,8 +151,7 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
       const itemDocRef = doc(db, collectionName, itemToDelete.id);
       deleteDoc(itemDocRef)
         .catch(async () => {
-          const permissionError = new FirestorePermissionError({ path: itemDocRef.path, operation: 'delete' });
-          errorEmitter.emit('permission-error', permissionError);
+          errorEmitter.emit('permission-error', new FirestorePermissionError({ path: itemDocRef.path, operation: 'delete' }));
         });
       toast({ title: `${itemNameSingular} Deleted`, description: `"${itemToDelete.name}" has been removed.` });
       setItemToDelete(null);
@@ -171,12 +162,14 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
     }
   };
 
+  if (!targetCompanyId) return null;
+
   return (
     <Card className="shadow-lg mt-4 border-primary/10">
       <CardHeader className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <CardTitle>Manage {itemNamePlural}</CardTitle>
-          <CardDescription>View and manage {itemNamePlural.toLowerCase()} for your organization.</CardDescription>
+          <CardDescription>Organizational data for the selected company.</CardDescription>
         </div>
         <Button onClick={() => handleOpenDialog()} disabled={indexError}><PlusCircle className="mr-2 h-5 w-5" /> Add {itemNameSingular}</Button>
       </CardHeader>
@@ -186,8 +179,8 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
         ) : indexError ? (
           <div className="flex flex-col items-center justify-center h-40 border-2 border-dashed rounded-md bg-destructive/5 text-destructive p-6 text-center">
             <AlertCircle className="h-10 w-10 mb-3" />
-            <p className="font-semibold">Database Indexing in Progress</p>
-            <p className="text-sm text-muted-foreground max-w-sm">Firestore is currently building the necessary indexes to filter this list by company. This usually takes 2-5 minutes. Please refresh the page shortly.</p>
+            <p className="font-semibold">Index Building</p>
+            <p className="text-sm text-muted-foreground">Database optimization in progress. Ready in 2-5 min.</p>
           </div>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-40 border-2 border-dashed rounded-md">
@@ -244,7 +237,22 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
 }
 
 export default function SystemListsPage() {
+  const { user } = useAuth();
   const [activeList, setActiveList] = useState('categories');
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+
+  const isOwner = user?.role === 'Owner';
+  const effectiveCompanyId = isOwner ? selectedCompanyId : user?.companyId || '';
+
+  useEffect(() => {
+    if (isOwner) {
+      const unsub = onSnapshot(query(collection(db, 'companies'), orderBy('name', 'asc')), (snapshot) => {
+        setCompanies(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Company)));
+      });
+      return () => unsub();
+    }
+  }, [isOwner]);
 
   const listOptions = [
     { value: 'categories', label: 'Ticket Categories' },
@@ -260,40 +268,74 @@ export default function SystemListsPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight font-headline">System Lists</h1>
-          <p className="text-muted-foreground">Manage the core organizational data lists used across the system.</p>
+          <p className="text-muted-foreground">Manage organizational configurations per company.</p>
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-muted/30 p-4 rounded-xl border border-border/50 shadow-sm">
-        <div className="flex items-center gap-2">
-          <ListFilter className="h-5 w-5 text-primary" /><Label htmlFor="list-selector" className="text-sm font-semibold whitespace-nowrap">Select list to manage:</Label>
-        </div>
-        <Select value={activeList} onValueChange={setActiveList}>
-          <SelectTrigger id="list-selector" className="w-full sm:w-[300px] bg-background"><SelectValue /></SelectTrigger>
-          <SelectContent>{listOptions.map((opt) => (<SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>))}</SelectContent>
-        </Select>
-      </div>
+      {isOwner && (
+        <Card className="border-primary/20 bg-primary/5">
+          <CardHeader className="pb-3">
+            <div className="flex items-center gap-2">
+              <Building2 className="h-5 w-5 text-primary" />
+              <CardTitle className="text-lg">Company Context</CardTitle>
+            </div>
+            <CardDescription>Select a company to view or manage its specific lists.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Select value={selectedCompanyId} onValueChange={setSelectedCompanyId}>
+              <SelectTrigger className="w-full sm:w-[350px] bg-background">
+                <SelectValue placeholder="-- Select Company --" />
+              </SelectTrigger>
+              <SelectContent>
+                {companies.map(c => (
+                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
+      )}
 
-      <Tabs value={activeList} className="w-full">
-        <TabsContent value="categories" className="mt-0">
-          <ManageList<TicketCategoryItem, typeof nameSchema> collectionName="ticketCategories" itemNameSingular="Category" itemNamePlural="Ticket Categories" itemSchema={nameSchema} defaultFormValues={{ name: '' }} />
-        </TabsContent>
-        <TabsContent value="types" className="mt-0">
-          <ManageList<TicketTypeItem, typeof nameSchema> collectionName="ticketTypes" itemNameSingular="Type" itemNamePlural="Ticket Types" itemSchema={nameSchema} defaultFormValues={{ name: '' }} />
-        </TabsContent>
-        <TabsContent value="sources" className="mt-0">
-          <ManageList<TicketSourceItem, typeof nameSchema> collectionName="ticketSources" itemNameSingular="Source" itemNamePlural="Ticket Sources" itemSchema={nameSchema} defaultFormValues={{ name: '' }} />
-        </TabsContent>
-        <TabsContent value="service-products" className="mt-0">
-          <ManageList<TicketServiceProductItem, typeof nameSchema> collectionName="ticketServiceProducts" itemNameSingular="Service/Product" itemNamePlural="Ticket Service/Products" itemSchema={nameSchema} defaultFormValues={{ name: '' }} />
-        </TabsContent>
-        <TabsContent value="workgroups" className="mt-0">
-           <ManageList<Workgroup, typeof workgroupSchema> collectionName="workgroups" itemNameSingular="Workgroup" itemNamePlural="Workgroups" itemSchema={workgroupSchema} defaultFormValues={{ name: '', description: '' }} isWorkgroup={true} />
-        </TabsContent>
-        <TabsContent value="locations" className="mt-0">
-           <ManageList<LocationItem, typeof nameSchema> collectionName="ticketLocations" itemNameSingular="Location" itemNamePlural="Locations" itemSchema={nameSchema} defaultFormValues={{ name: '' }} />
-        </TabsContent>
-      </Tabs>
+      {isOwner && !selectedCompanyId ? (
+        <div className="flex flex-col items-center justify-center h-80 border-2 border-dashed rounded-xl bg-muted/20">
+          <Building2 className="h-16 w-16 text-muted-foreground/40 mb-4" />
+          <h3 className="text-xl font-semibold text-muted-foreground">Select a Company to Begin</h3>
+          <p className="text-muted-foreground max-w-sm text-center mt-2">Configuration lists are company-specific. Please choose an organization above.</p>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-muted/30 p-4 rounded-xl border border-border/50 shadow-sm">
+            <div className="flex items-center gap-2">
+              <ListFilter className="h-5 w-5 text-primary" /><Label htmlFor="list-selector" className="text-sm font-semibold whitespace-nowrap">Manage list:</Label>
+            </div>
+            <Select value={activeList} onValueChange={setActiveList}>
+              <SelectTrigger id="list-selector" className="w-full sm:w-[300px] bg-background"><SelectValue /></SelectTrigger>
+              <SelectContent>{listOptions.map((opt) => (<SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>))}</SelectContent>
+            </Select>
+          </div>
+
+          <Tabs value={activeList} className="w-full">
+            <TabsContent value="categories" className="mt-0">
+              <ManageList<TicketCategoryItem, typeof nameSchema> targetCompanyId={effectiveCompanyId} collectionName="ticketCategories" itemNameSingular="Category" itemNamePlural="Ticket Categories" itemSchema={nameSchema} defaultFormValues={{ name: '' }} />
+            </TabsContent>
+            <TabsContent value="types" className="mt-0">
+              <ManageList<TicketTypeItem, typeof nameSchema> targetCompanyId={effectiveCompanyId} collectionName="ticketTypes" itemNameSingular="Type" itemNamePlural="Ticket Types" itemSchema={nameSchema} defaultFormValues={{ name: '' }} />
+            </TabsContent>
+            <TabsContent value="sources" className="mt-0">
+              <ManageList<TicketSourceItem, typeof nameSchema> targetCompanyId={effectiveCompanyId} collectionName="ticketSources" itemNameSingular="Source" itemNamePlural="Ticket Sources" itemSchema={nameSchema} defaultFormValues={{ name: '' }} />
+            </TabsContent>
+            <TabsContent value="service-products" className="mt-0">
+              <ManageList<TicketServiceProductItem, typeof nameSchema> targetCompanyId={effectiveCompanyId} collectionName="ticketServiceProducts" itemNameSingular="Service/Product" itemNamePlural="Ticket Service/Products" itemSchema={nameSchema} defaultFormValues={{ name: '' }} />
+            </TabsContent>
+            <TabsContent value="workgroups" className="mt-0">
+              <ManageList<Workgroup, typeof workgroupSchema> targetCompanyId={effectiveCompanyId} collectionName="workgroups" itemNameSingular="Workgroup" itemNamePlural="Workgroups" itemSchema={workgroupSchema} defaultFormValues={{ name: '', description: '' }} isWorkgroup={true} />
+            </TabsContent>
+            <TabsContent value="locations" className="mt-0">
+              <ManageList<LocationItem, typeof nameSchema> targetCompanyId={effectiveCompanyId} collectionName="ticketLocations" itemNameSingular="Location" itemNamePlural="Locations" itemSchema={nameSchema} defaultFormValues={{ name: '' }} />
+            </TabsContent>
+          </Tabs>
+        </>
+      )}
     </div>
   );
 }
