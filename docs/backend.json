@@ -1,0 +1,115 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "System user with role-based access.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["Agent", "Supervisor", "Admin", "Owner"] },
+        "companyId": { "type": "string", "description": "Tenant ID for data isolation." },
+        "workgroup": { "type": "string", "description": "Associated team name." },
+        "location": { "type": "string" },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "avatar": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "role", "status"]
+    },
+    "Ticket": {
+      "title": "Ticket",
+      "description": "Support ticket record.",
+      "type": "object",
+      "properties": {
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "type": { "type": "string" },
+        "reason": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "articleNumber": { "type": "string" },
+        "source": { "type": "string" },
+        "serviceProduct": { "type": "string" },
+        "address": { "type": "string" },
+        "status": { "type": "string", "enum": ["Open", "On Hold", "Resolved", "Closed"] },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "companyId": { "type": "string" },
+        "assignedToUserId": { "type": "string" },
+        "assignedToUserName": { "type": "string" },
+        "assignedToWorkgroupId": { "type": "string" },
+        "createdByUserId": { "type": "string" },
+        "createdByUserName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "slaDueDate": { "type": "string", "format": "date-time" },
+        "slaStatus": { "type": "string", "enum": ["On Track", "At Risk", "Breached", "Met"] }
+      },
+      "required": ["customerName", "customerPhone", "description", "category", "type", "reason", "status", "companyId"]
+    },
+    "Company": {
+      "title": "Company",
+      "description": "Organizational entity.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "domain": { "type": "string" },
+        "contactEmail": { "type": "string" },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] }
+      },
+      "required": ["name", "status"]
+    },
+    "Workgroup": {
+      "title": "Workgroup",
+      "description": "Team within a company.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "companyId": { "type": "string" },
+        "description": { "type": "string" }
+      },
+      "required": ["name", "companyId"]
+    },
+    "CTIMapping": {
+      "title": "CTIMapping",
+      "description": "Category, Type, and Reason association with SLA rules.",
+      "type": "object",
+      "properties": {
+        "reason": { "type": "string" },
+        "category": { "type": "string" },
+        "type": { "type": "string" },
+        "companyId": { "type": "string" },
+        "slaDurationHours": { "type": "number" },
+        "breachEscalationEmail": { "type": "string" }
+      },
+      "required": ["reason", "category", "type", "companyId"]
+    }
+  },
+  "auth": {
+    "providers": ["password"]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "#/entities/User",
+      "description": "User profiles."
+    },
+    "/tickets/{ticketId}": {
+      "schema": "#/entities/Ticket",
+      "description": "Support tickets."
+    },
+    "/companies/{companyId}": {
+      "schema": "#/entities/Company",
+      "description": "Company directory."
+    },
+    "/workgroups/{workgroupId}": {
+      "schema": "#/entities/Workgroup",
+      "description": "Organizational workgroups."
+    },
+    "/ctiMappings/{mappingId}": {
+      "schema": "#/entities/CTIMapping",
+      "description": "CTI and SLA configurations."
+    }
+  }
+}

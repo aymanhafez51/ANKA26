@@ -4,11 +4,10 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import type { User, Company } from '@/types';
-import { Edit, Trash2, PlusCircle, Info, Loader2 } from 'lucide-react';
+import type { User } from '@/types';
+import { Edit, Trash2, PlusCircle, Info, Loader2, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { format } from 'date-fns';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { collection, onSnapshot, query, orderBy, Timestamp, deleteDoc, doc, where } from 'firebase/firestore';
@@ -30,6 +29,7 @@ export default function UserManagementPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [companies, setCompanies] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
+  const [indexError, setIndexError] = useState(false);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const { toast } = useToast();
 
@@ -37,6 +37,7 @@ export default function UserManagementPage() {
     if (!currentUser) return;
 
     setIsLoading(true);
+    setIndexError(false);
     const usersRef = collection(db, 'users');
     
     // Filter users by company unless user is Owner
@@ -57,10 +58,17 @@ export default function UserManagementPage() {
       setIsLoading(false);
     }, (error) => {
       console.error("Error fetching users:", error);
+      if (error.code === 'failed-precondition' && error.message.includes('index')) {
+        setIndexError(true);
+        toast({
+          title: "Database Index Required",
+          description: "The database is currently optimizing for this view. Please wait a moment for the index to build.",
+          variant: "destructive",
+        });
+      }
       setIsLoading(false);
     });
 
-    // Fetch company names for display (Owners only really need this, but good for context)
     const companyUnsubscribe = onSnapshot(collection(db, 'companies'), (snapshot) => {
         const companyMap: Record<string, string> = {};
         snapshot.docs.forEach(doc => {
@@ -73,7 +81,7 @@ export default function UserManagementPage() {
         unsubscribe();
         companyUnsubscribe();
     }
-  }, [currentUser]);
+  }, [currentUser, toast]);
 
   const handleDeleteUser = async () => {
     if (!userToDelete) return;
@@ -110,6 +118,12 @@ export default function UserManagementPage() {
           {isLoading ? (
             <div className="flex justify-center items-center h-60">
               <Loader2 className="h-12 w-12 animate-spin text-primary" />
+            </div>
+          ) : indexError ? (
+            <div className="flex flex-col items-center justify-center h-60 border-2 border-dashed rounded-md bg-destructive/5 text-destructive">
+              <AlertCircle className="h-12 w-12 mb-4" />
+              <p className="text-lg font-semibold">Database Indexing in Progress</p>
+              <p className="text-sm text-center max-w-md px-4">Firestore is currently building the necessary indexes to filter users by company. This usually takes 2-5 minutes. Please refresh the page shortly.</p>
             </div>
           ) : users.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-60 border-2 border-dashed rounded-md">

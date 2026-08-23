@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Search, TicketPlus, FolderOpen, Inbox, Loader2, Info, User as UserIcon, Users as UsersIcon, Globe } from 'lucide-react';
+import { Search, TicketPlus, FolderOpen, Inbox, Loader2, Info, User as UserIcon, Users as UsersIcon, Globe, AlertCircle } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { db } from '@/lib/firebase';
 import { collection, query, onSnapshot, orderBy, Timestamp, where } from 'firebase/firestore';
@@ -27,6 +27,7 @@ export default function OverviewPage() {
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [indexError, setIndexError] = useState(false);
   const [metrics, setMetrics] = useState({
     totalOpen: 0,
     totalUnassigned: 0,
@@ -40,6 +41,7 @@ export default function OverviewPage() {
   useEffect(() => {
     if (!user) return;
     setIsLoading(true);
+    setIndexError(false);
     const ticketsRef = collection(db, 'tickets');
     
     // Multi-tenancy filter
@@ -91,11 +93,19 @@ export default function OverviewPage() {
       setIsLoading(false);
     }, (error) => {
       console.error("Error fetching tickets:", error);
+      if (error.code === 'failed-precondition' && error.message.includes('index')) {
+        setIndexError(true);
+        toast({
+          title: "Database Index Required",
+          description: "Database optimization is currently building an index for this view. Please wait a moment.",
+          variant: "destructive",
+        });
+      }
       setIsLoading(false);
     });
 
     return () => unsubscribe();
-  }, [user]);
+  }, [user, toast]);
   
   const handleFilterToggle = (filter: FilterType) => {
     setActiveFilters(prev => {
@@ -118,7 +128,7 @@ export default function OverviewPage() {
           isMine: t.assignedToUserId === user?.id,
           isMyGroup: !!user?.workgroup && t.assignedToWorkgroupId === user.workgroup,
       };
-      return Array.from(activeFilters).every(f => checks[filter as FilterType]);
+      return Array.from(activeFilters).every(f => checks[f]);
     });
   }, [searchQuery, tickets, activeFilters, user]);
 
@@ -164,7 +174,17 @@ export default function OverviewPage() {
       <Card className="shadow-xl">
         <CardHeader><CardTitle>Tickets Pool ({filteredTickets.length})</CardTitle></CardHeader>
         <CardContent className="p-0">
-          {isLoading ? <div className="p-10 flex justify-center"><Loader2 className="animate-spin h-8 w-8 text-primary" /></div> : filteredTickets.length === 0 ? <div className="p-20 text-center text-muted-foreground"><Info className="mx-auto mb-4 h-10 w-10 opacity-20" /><p>No tickets found matching current view.</p></div> : (
+          {isLoading ? (
+            <div className="p-10 flex justify-center"><Loader2 className="animate-spin h-8 w-8 text-primary" /></div>
+          ) : indexError ? (
+            <div className="flex flex-col items-center justify-center p-20 border-t bg-destructive/5 text-destructive">
+              <AlertCircle className="h-12 w-12 mb-4" />
+              <p className="text-lg font-semibold">Indexing Required</p>
+              <p className="text-sm text-center max-w-md">Firestore is currently building a composite index for company-specific ticket views. This view will be available shortly.</p>
+            </div>
+          ) : filteredTickets.length === 0 ? (
+            <div className="p-20 text-center text-muted-foreground"><Info className="mx-auto mb-4 h-10 w-10 opacity-20" /><p>No tickets found matching current view.</p></div>
+          ) : (
             <Table>
                 <TableHeader>
                     <TableRow>

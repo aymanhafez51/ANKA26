@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    
+    function isOwner() {
+      return isAuthenticated() && getUserData().role == 'Owner';
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && (getUserData().role == 'Admin' || getUserData().role == 'Owner');
+    }
+
+    function isSameCompany(data) {
+      return isAuthenticated() && (getUserData().companyId == data.companyId || isOwner());
+    }
+
+    // Collection rules
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isSameCompany(resource.data) || isOwner());
+      allow write: if isAdmin();
+    }
+    
+    match /tickets/{ticketId} {
+      allow read, write: if isAuthenticated() && isSameCompany(resource.data);
+      allow create: if isAuthenticated();
+    }
+    
+    match /companies/{companyId} {
+      allow read: if isAuthenticated();
+      allow write: if isOwner();
+    }
+    
+    match /workgroups/{id} {
+      allow read: if isAuthenticated() && isSameCompany(resource.data);
+      allow write: if isAdmin() && isSameCompany(request.resource.data);
+    }
+    
+    match /ctiMappings/{id} {
+      allow read: if isAuthenticated() && isSameCompany(resource.data);
+      allow write: if isAdmin() && isSameCompany(request.resource.data);
+    }
+    
+    match /notifications/{id} {
+      allow read, write: if isAuthenticated() && request.auth.uid == resource.data.userId;
+      allow create: if isAuthenticated();
+    }
+
+    match /ticketCategories/{id} { allow read, write: if isAuthenticated(); }
+    match /ticketTypes/{id} { allow read, write: if isAuthenticated(); }
+    match /ticketSources/{id} { allow read, write: if isAuthenticated(); }
+    match /ticketServiceProducts/{id} { allow read, write: if isAuthenticated(); }
+    match /ticketLocations/{id} { allow read, write: if isAuthenticated(); }
+    match /counters/{id} { allow read, write: if isAuthenticated(); }
+  }
+}
