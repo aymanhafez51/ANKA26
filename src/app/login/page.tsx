@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
 import { APP_NAME } from '@/config/site';
-import { Loader2, Lock, Mail, Sparkles } from 'lucide-react';
+import { Loader2, Lock, Mail, Sparkles, AlertCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { auth, db } from '@/lib/firebase';
 import { signInWithEmailAndPassword } from 'firebase/auth';
@@ -27,6 +27,7 @@ import { doc, getDoc, Timestamp } from 'firebase/firestore';
 import type { User } from '@/types';
 import { useMouseParallax } from '@/hooks/use-mouse-parallax';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 const loginFormSchema = z.object({
   email: z.string().email('Invalid email address').min(1, 'Email is required'),
@@ -42,15 +43,13 @@ const WaveBackground = () => {
   const lineCount = 15;
   const colors = ["#ec4899", "#a855f7"]; // Pink and Purple
 
-  // Pre-calculate line properties for visual variety and deterministic rendering
   const lineProps = React.useMemo(() => 
     Array.from({ length: lineCount }).map((_, i) => ({
       id: i,
-      // Significant spacing between lines
       yBase: 100 + i * 40 + Math.random() * 50,
       yOffset: Math.random() * 60, 
       duration: 10 + Math.random() * 12,
-      delay: Math.random() * -10, // Negative delay for staggered start
+      delay: Math.random() * -10,
       opacity: 0.1 + Math.random() * 0.3,
       strokeWidth: 0.6 + Math.random() * 0.8,
       amplitude: 30 + Math.random() * 70,
@@ -81,7 +80,6 @@ const WaveBackground = () => {
                 animate={{ 
                   pathLength: 1, 
                   opacity: line.opacity,
-                  // Animate the 'd' attribute to create wave motion
                   d: [
                     `M0,${line.yBase} C200,${line.yBase + line.amplitude} 400,${line.yBase - line.amplitude} 600,${line.yBase} C800,${line.yBase + line.amplitude} 1000,${line.yBase - line.amplitude} 1200,${line.yBase} 1440,${line.yBase + line.yOffset}`,
                     `M0,${line.yBase} C200,${line.yBase - line.amplitude} 400,${line.yBase + line.amplitude} 600,${line.yBase} C800,${line.yBase - line.amplitude} 1000,${line.yBase + line.amplitude} 1200,${line.yBase} 1440,${line.yBase - line.yOffset}`,
@@ -108,6 +106,7 @@ export default function LoginPage() {
   const { login: contextLogin } = useAuth();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorsMsg] = useState<string | null>(null);
   const isMobile = useIsMobile();
   
   const [isMounted, setIsMounted] = useState(false);
@@ -127,6 +126,7 @@ export default function LoginPage() {
 
   const onSubmit = async (data: LoginFormValues) => {
     setIsLoading(true);
+    setErrorsMsg(null);
     try {
       const userCredential = await signInWithEmailAndPassword(auth, data.email, data.password);
       const firebaseUser = userCredential.user;
@@ -147,6 +147,7 @@ export default function LoginPage() {
             name: userDataFromFirestore.name,
             email: firebaseUser.email!,
             role: userDataFromFirestore.role,
+            companyId: userDataFromFirestore.companyId || null,
             status: userDataFromFirestore.status,
             avatar: userDataFromFirestore.avatar,
             workgroup: userDataFromFirestore.workgroup || null,
@@ -166,13 +167,14 @@ export default function LoginPage() {
     } catch (error: any) {
       console.error('Login error:', error);
       let errorMessage = 'Failed to log in. Please check your credentials.';
-      if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
-        errorMessage = 'Invalid email or password.';
+      if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential' || error.code === 'auth/invalid-email') {
+        errorMessage = 'Invalid email or password. Please verify your credentials and try again.';
       } else if (error.message === 'User profile not found in database.') {
-        errorMessage = 'Your user profile is missing. Please contact support.';
+        errorMessage = 'Auth account exists but user profile is missing. Please contact support.';
       } else if (error.message === 'User account is inactive.') {
-        errorMessage = 'Your account is inactive. Please contact an administrator.';
+        errorMessage = 'Your account has been deactivated. Please contact an administrator.';
       }
+      setErrorsMsg(errorMessage);
       toast({
         title: 'Login Failed',
         description: errorMessage,
@@ -185,10 +187,8 @@ export default function LoginPage() {
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#020202] flex items-center justify-center p-4">
-      {/* Wave Background Lines - Client only */}
       {isMounted && !isMobile && <WaveBackground />}
 
-      {/* Premium Background Effects */}
       {isMounted && !isMobile && (
         <div className="absolute inset-0 z-0 pointer-events-none">
           <motion.div 
@@ -203,7 +203,6 @@ export default function LoginPage() {
         </div>
       )}
 
-      {/* Main Content Wrapper */}
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -233,6 +232,14 @@ export default function LoginPage() {
 
           <CardContent className="px-8">
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+              {errorMsg && (
+                <Alert variant="destructive" className="bg-destructive/10 border-destructive/20 text-red-400">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertTitle>Authentication Error</AlertTitle>
+                  <AlertDescription className="text-xs">{errorMsg}</AlertDescription>
+                </Alert>
+              )}
+              
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-zinc-400 text-xs font-semibold uppercase tracking-widest pl-1">Email Address</Label>
                 <div className="relative group/input">

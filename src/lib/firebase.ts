@@ -15,10 +15,9 @@ const configValues = {
 
 const checkConfigValue = (value: string | undefined, name: string, envVarName: string): string => {
   if (!value || value.trim() === "" || value.includes("YOUR_") || value === `YOUR_${name.toUpperCase()}` || value === "undefined") {
-    const errorMessage = `Firebase ${name} is missing, empty, appears to be a placeholder, or is 'undefined' in your .env file. ` +
-      `Please ensure ${envVarName} is correctly set. Current value: '${value}'`;
+    const errorMessage = `Firebase ${name} is missing or invalid in your .env file. Ensure ${envVarName} is correctly set.`;
     console.error(errorMessage);
-    throw new Error(errorMessage);
+    return ""; // Return empty instead of throwing to allow better debugging in UI if possible
   }
   return value;
 };
@@ -32,43 +31,17 @@ const checkedConfig = {
   appId: checkConfigValue(configValues.appId, "App ID", "NEXT_PUBLIC_FIREBASE_APP_ID"),
 };
 
-console.log("Firebase config being used for initialization:", {
-    apiKey: checkedConfig.apiKey ? '***REDACTED***' : 'MISSING',
-    authDomain: checkedConfig.authDomain,
-    projectId: checkedConfig.projectId,
-    storageBucket: checkedConfig.storageBucket,
-    messagingSenderId: checkedConfig.messagingSenderId,
-    appId: checkedConfig.appId
-});
-
 const firebaseConfig = checkedConfig;
 
 let app: FirebaseApp;
 if (!getApps().length) {
-  try {
-    app = initializeApp(firebaseConfig);
-    console.log("Firebase App initialized successfully.");
-  } catch (e: any) {
-    console.error("Firebase initialization error (initializeApp call):", e);
-    throw new Error(`Could not initialize Firebase app. Error: ${e.message}. Please check your Firebase configuration values in .env and ensure they are correct for your project (${checkedConfig.projectId}).`);
-  }
+  app = initializeApp(firebaseConfig);
 } else {
   app = getApp();
-  console.log("Using existing Firebase App instance.");
 }
 
-let auth: Auth;
-let db: Firestore;
-let storage: FirebaseStorage;
-
-try {
-  auth = getAuth(app);
-  db = getFirestore(app);
-  storage = getStorage(app);
-  console.log("Firebase Auth, Firestore, and Storage services obtained successfully.");
-} catch (e: any) {
-  console.error("Error getting Firebase services (Auth/Firestore/Storage):", e);
-  throw new Error(`Could not get Firebase services (Auth/Firestore/Storage). Error: ${e.message}. This might be due to an incorrect API key or project configuration that was accepted by initializeApp but rejected by Auth/Firestore/Storage services.`);
-}
+const auth: Auth = getAuth(app);
+const db: Firestore = getFirestore(app);
+const storage: FirebaseStorage = getStorage(app);
 
 export { app, auth, db, storage };
