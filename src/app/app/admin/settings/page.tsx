@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PlusCircle, Edit, Trash2, Loader2, Info, ListFilter, AlertCircle, Building2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -171,7 +171,6 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
           <CardTitle>Manage {itemNamePlural}</CardTitle>
           <CardDescription>Organizational data for the selected company.</CardDescription>
         </div>
-        {/* Unblocked the "Add" button: It no longer depends on indexError or isLoading to be clickable */}
         <Button onClick={() => handleOpenDialog()} disabled={isSubmitting}>
           <PlusCircle className="mr-2 h-5 w-5" /> Add {itemNameSingular}
         </Button>
