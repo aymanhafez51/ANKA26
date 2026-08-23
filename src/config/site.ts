@@ -1,5 +1,5 @@
 import type { NavItem, Role } from '@/types';
-import { LayoutDashboard, TicketPlus, Settings, Users, Group, ListChecks, Bell, BarChart3, UserCircle, LifeBuoy, FileText, Search, Home, FolderOpen } from 'lucide-react';
+import { LayoutDashboard, TicketPlus, Settings, Users, Group, ListChecks, Bell, BarChart3, UserCircle, LifeBuoy, FileText, Search, Home, FolderOpen, Building2 } from 'lucide-react';
 
 export const APP_NAME = 'ANKA Smart Flow';
 
@@ -10,7 +10,8 @@ export const SUPERVISOR_ROLES: Role[] = ['Supervisor', 'Admin', 'Owner'];
 export const NAV_LINKS: NavItem[] = [
   { label: 'Dashboard', href: '/app', icon: LayoutDashboard, roles: ALL_ROLES },
   { label: 'Overview', href: '/app/overview', icon: Home, roles: ALL_ROLES },
-  { label: 'Create Ticket', href: '/app/tickets/new', icon: TicketPlus, roles: ['Agent', 'Supervisor', 'Admin'] },
+  { label: 'Create Ticket', href: '/app/tickets/new', icon: TicketPlus, roles: ALL_ROLES },
+  { label: 'Company', href: '/app/companies', icon: Building2, roles: ['Owner'] },
   {
     label: 'Tickets',
     href: '/app/tickets',
@@ -19,8 +20,8 @@ export const NAV_LINKS: NavItem[] = [
     children: [
       { label: 'Open Tickets', href: '/app/tickets/open', icon: FolderOpen, roles: ALL_ROLES },
       { label: 'My Created Tickets', href: '/app/tickets/my-created', icon: ListChecks, roles: ALL_ROLES },
-      { label: 'Unassigned Pool', href: '/app/tickets/unassigned', icon: Search, roles: ['Agent', 'Supervisor', 'Admin', 'Owner'] },
-      { label: 'All Tickets', href: '/app/tickets/all', icon: ListChecks, roles: SUPERVISOR_ROLES },
+      { label: 'Unassigned Pool', href: '/app/tickets/unassigned', icon: Search, roles: ALL_ROLES },
+      { label: 'All Tickets', href: '/app/tickets/all', icon: ListChecks, roles: ALL_ROLES },
     ],
   },
   { label: 'Notifications', href: '/app/notifications', icon: Bell, roles: ALL_ROLES },

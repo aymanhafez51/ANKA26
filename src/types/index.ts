@@ -111,6 +111,18 @@ export interface CTIMapping {
   updatedAt?: any; // Firestore ServerTimestamp
 }
 
+export interface Company {
+  id: string;
+  name: string;
+  domain?: string | null;
+  address?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  status: 'Active' | 'Inactive';
+  createdAt: any;
+  updatedAt: any;
+}
+
 export interface NavItem {
   label: string;
   href: string;

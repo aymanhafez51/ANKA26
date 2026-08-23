@@ -455,16 +455,6 @@ export default function CreateTicketPage() {
       </div>
     );
   }
-
-  if (!isUserLoading && user && user.role === 'Owner') {
-    return (
-      <div className="flex flex-col items-center justify-center h-[calc(100vh-10rem)]">
-        <ShieldAlert className="h-16 w-16 text-destructive mb-4" />
-        <h2 className="text-2xl font-semibold mb-2">Access Denied</h2>
-        <p className="text-muted-foreground">The Owner role does not have permission to create tickets.</p>
-      </div>
-    );
-  }
   
   if (!user && !isUserLoading) {
      return (
@@ -474,7 +464,7 @@ export default function CreateTicketPage() {
     );
   }
   
-  const canAssignToSelf = user && user.role !== 'Owner';
+  const canAssignToSelf = user;
 
   return (
     <div className="py-8 space-y-6">
