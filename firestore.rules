@@ -103,7 +103,7 @@ service cloud.firestore {
       );
       allow update, delete: if isSignedIn() && (
         isOwner() || 
-        isFromCompany(resource.data.get('companyId', 'none'))
+        (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none')))
       );
     }
     
@@ -127,17 +127,17 @@ service cloud.firestore {
     match /ticketSources/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
       allow create, update: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
-      allow delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
     }
     match /ticketServiceProducts/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
       allow create, update: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
-      allow delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
     }
     match /ticketLocations/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
       allow create, update: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
-      allow delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
     }
     match /counters/{id} { 
       allow read, write: if isSignedIn(); 
