@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Search, TicketPlus, FolderOpen, Inbox, Loader2, Info, User as UserIcon, Users as UsersIcon, Globe } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { db } from '@/lib/firebase';
-import { collection, query, onSnapshot, orderBy, Timestamp } from 'firebase/firestore';
+import { collection, query, onSnapshot, orderBy, Timestamp, where } from 'firebase/firestore';
 import type { Ticket } from '@/types';
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
@@ -40,38 +40,31 @@ export default function OverviewPage() {
   useEffect(() => {
     if (!user) return;
     setIsLoading(true);
-    const ticketsCollectionRef = collection(db, 'tickets');
-    const q = query(ticketsCollectionRef, orderBy('createdAt', 'desc'));
+    const ticketsRef = collection(db, 'tickets');
+    
+    // Multi-tenancy filter
+    const q = user.role === 'Owner'
+      ? query(ticketsRef, orderBy('createdAt', 'desc'))
+      : query(ticketsRef, where('companyId', '==', user.companyId), orderBy('createdAt', 'desc'));
 
-    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+    const unsubscribe = onSnapshot(q, (snapshot) => {
       const fetchedTickets: Ticket[] = [];
       let openCount = 0;
       let unassignedCount = 0;
       let mineCount = 0;
       let myGroupCount = 0;
 
-      querySnapshot.forEach((doc) => {
+      snapshot.forEach((doc) => {
         const data = doc.data();
         let createdAtISO = new Date().toISOString(); 
 
         if (data.createdAt instanceof Timestamp) {
           createdAtISO = data.createdAt.toDate().toISOString();
-        } else if (typeof data.createdAt === 'string') {
-          const parsedDate = new Date(data.createdAt);
-          if (!isNaN(parsedDate.getTime())) {
-            createdAtISO = parsedDate.toISOString();
-          }
-        } else if (data.createdAt && typeof data.createdAt.seconds === 'number' && typeof data.createdAt.nanoseconds === 'number') {
-           createdAtISO = new Timestamp(data.createdAt.seconds, data.createdAt.nanoseconds).toDate().toISOString();
         }
         
-        const ticket = {
-          id: doc.id,
-          ...data,
-          createdAt: createdAtISO,
-        } as Ticket;
-        
+        const ticket = { id: doc.id, ...data, createdAt: createdAtISO } as Ticket;
         fetchedTickets.push(ticket);
+        
         const isOpen = ticket.status !== 'Resolved' && ticket.status !== 'Closed';
 
         if (isOpen) {
@@ -97,157 +90,71 @@ export default function OverviewPage() {
       });
       setIsLoading(false);
     }, (error) => {
-      console.error("Error fetching tickets: ", error);
-      toast({
-        title: 'Error Fetching Tickets',
-        description: 'Could not load ticket data. Please try again later.',
-        variant: 'destructive',
-      });
+      console.error("Error fetching tickets:", error);
       setIsLoading(false);
     });
 
     return () => unsubscribe();
-  }, [toast, user]);
+  }, [user]);
   
   const handleFilterToggle = (filter: FilterType) => {
     setActiveFilters(prev => {
         const newFilters = new Set(prev);
-        if (newFilters.has(filter)) {
-            newFilters.delete(filter);
-        } else {
-            newFilters.add(filter);
-        }
+        if (newFilters.has(filter)) newFilters.delete(filter);
+        else newFilters.add(filter);
         return newFilters;
     });
   };
 
-  const clearFilters = () => {
-    setActiveFilters(new Set());
-  };
-  
   const filteredTickets = useMemo(() => {
-    const lowercasedQuery = searchQuery.toLowerCase().trim();
-    
-    return tickets.filter(ticket => {
-      const matchesSearch = lowercasedQuery === '' ? true :
-        (ticket.customerPhone?.toLowerCase().includes(lowercasedQuery)) ||
-        (ticket.orderNumber?.toLowerCase().includes(lowercasedQuery)) ||
-        (ticket.id.toLowerCase().includes(lowercasedQuery));
-
+    const q = searchQuery.toLowerCase().trim();
+    return tickets.filter(t => {
+      const matchesSearch = q === '' || t.customerPhone?.toLowerCase().includes(q) || t.orderNumber?.toLowerCase().includes(q) || t.id.toLowerCase().includes(q);
       if (!matchesSearch) return false;
-      
       if (activeFilters.size === 0) return true;
-
       const checks = {
-          isOpen: ticket.status !== 'Resolved' && ticket.status !== 'Closed',
-          isUnassigned: !ticket.assignedToUserId && !ticket.assignedToWorkgroupId,
-          isMine: ticket.assignedToUserId === user?.id,
-          isMyGroup: !!user?.workgroup && ticket.assignedToWorkgroupId === user.workgroup,
+          isOpen: t.status !== 'Resolved' && t.status !== 'Closed',
+          isUnassigned: !t.assignedToUserId && !t.assignedToWorkgroupId,
+          isMine: t.assignedToUserId === user?.id,
+          isMyGroup: !!user?.workgroup && t.assignedToWorkgroupId === user.workgroup,
       };
-      
-      return Array.from(activeFilters).every(filter => checks[filter]);
+      return Array.from(activeFilters).every(f => checks[filter as FilterType]);
     });
   }, [searchQuery, tickets, activeFilters, user]);
 
-  const pageTitle = useMemo(() => {
-    if (activeFilters.size === 0) return 'All System Tickets';
-    
-    const titles = [];
-    if(activeFilters.has('isOpen')) titles.push('Open');
-    if(activeFilters.has('isMine')) titles.push('My');
-    else if(activeFilters.has('isMyGroup')) titles.push('My Group\'s');
-    
-    if(activeFilters.has('isUnassigned')) titles.push('Unassigned');
-
-    if (titles.length === 0) return 'Filtered Tickets';
-
-    return `${titles.join(' & ')} Tickets`;
-
-  }, [activeFilters]);
-
-
-  const getAssignedToDisplay = (ticket: Ticket): string => {
-    if (ticket.assignedToUserName) {
-      return ticket.assignedToUserName;
-    }
-    if (ticket.assignedToWorkgroupId) {
-      return `Group: ${ticket.assignedToWorkgroupId}`;
-    }
-    return 'Unassigned';
-  };
-  
-  const filterCards: { title: string; metric: keyof typeof metrics | null; icon: React.ElementType; filter: FilterType | null }[] = [
+  const filterCards = [
     { title: 'All Tickets', metric: null, icon: Globe, filter: null },
-    { title: 'Open Tickets', metric: 'totalOpen', icon: FolderOpen, filter: 'isOpen' },
-    { title: 'Unassigned', metric: 'totalUnassigned', icon: Inbox, filter: 'isUnassigned' },
-    { title: 'Assigned To Me', metric: 'totalMine', icon: UserIcon, filter: 'isMine' },
-    ...(user?.workgroup ? [{ title: 'Assigned To My Group', metric: 'totalMyGroup', icon: UsersIcon, filter: 'isMyGroup' as FilterType }] : []),
+    { title: 'Open Tickets', metric: 'totalOpen' as const, icon: FolderOpen, filter: 'isOpen' as FilterType },
+    { title: 'Unassigned', metric: 'totalUnassigned' as const, icon: Inbox, filter: 'isUnassigned' as FilterType },
+    { title: 'Assigned To Me', metric: 'totalMine' as const, icon: UserIcon, filter: 'isMine' as FilterType },
+    ...(user?.workgroup ? [{ title: 'Assigned To My Group', metric: 'totalMyGroup' as const, icon: UsersIcon, filter: 'isMyGroup' as FilterType }] : []),
   ];
-
-  const showEmptyState = !isLoading && filteredTickets.length === 0;
 
   return (
     <div className="flex flex-col gap-6 py-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-3xl font-bold tracking-tight font-headline text-primary">
-          {pageTitle}
-        </h1>
+        <h1 className="text-3xl font-bold tracking-tight font-headline text-primary">Overview</h1>
         <div className="flex items-center gap-2">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input 
-              type="search" 
-              placeholder="Search by Phone, Order, or ID..." 
-              className="pl-10 pr-4 h-10 w-full sm:w-64 rounded-md shadow-sm"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
+            <Input placeholder="Search..." className="pl-10 w-full sm:w-64" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
           </div>
-          {user && user.role !== 'Owner' && (
-            <Button asChild variant="outline">
-              <Link href="/app/tickets/new">
-                <TicketPlus className="mr-2 h-4 w-4" />
-                Create Ticket
-              </Link>
-            </Button>
+          {user?.role !== 'Owner' && (
+            <Button asChild variant="outline"><Link href="/app/tickets/new"><TicketPlus className="mr-2 h-4 w-4" /> Create Ticket</Link></Button>
           )}
         </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
         {filterCards.map(({ title, metric, icon: Icon, filter }) => (
-            <motion.div
-                key={title}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                className="h-full"
-            >
-                <Card
-                    className={cn(
-                        'shadow-lg hover:shadow-xl transition-all cursor-pointer h-full border-2',
-                        (filter && activeFilters.has(filter)) || (!filter && activeFilters.size === 0) 
-                            ? 'border-primary bg-primary/5 ring-1 ring-primary' 
-                            : 'border-transparent bg-card'
-                    )}
-                    onClick={() => filter ? handleFilterToggle(filter) : clearFilters()}
-                >
+            <motion.div key={title} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                <Card className={cn('shadow-lg cursor-pointer h-full border-2 transition-all', (filter && activeFilters.has(filter)) || (!filter && activeFilters.size === 0) ? 'border-primary bg-primary/5' : 'border-transparent')} onClick={() => filter ? handleFilterToggle(filter) : setActiveFilters(new Set())}>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">{title}</CardTitle>
-                        <Icon className={cn(
-                            "h-5 w-5",
-                            (filter && activeFilters.has(filter)) || (!filter && activeFilters.size === 0) ? "text-primary" : "text-muted-foreground"
-                        )} />
+                        <Icon className={cn("h-5 w-5", (filter && activeFilters.has(filter)) || (!filter && activeFilters.size === 0) ? "text-primary" : "text-muted-foreground")} />
                     </CardHeader>
                     <CardContent>
-                        {metric !== null ? (
-                            <div className="text-3xl font-bold">
-                                {isLoading ? <Loader2 className="h-7 w-7 animate-spin" /> : metrics[metric]}
-                            </div>
-                        ) : (
-                            <div className="text-sm text-muted-foreground pt-2">
-                                Showing all activity
-                            </div>
-                        )}
+                        {metric !== null ? <div className="text-3xl font-bold">{isLoading ? '...' : metrics[metric]}</div> : <div className="text-sm text-muted-foreground pt-2">All company activity</div>}
                     </CardContent>
                 </Card>
             </motion.div>
@@ -255,80 +162,31 @@ export default function OverviewPage() {
       </div>
 
       <Card className="shadow-xl">
-        <CardHeader>
-            <CardTitle>Ticket List ({filteredTickets.length})</CardTitle>
-        </CardHeader>
+        <CardHeader><CardTitle>Tickets Pool ({filteredTickets.length})</CardTitle></CardHeader>
         <CardContent className="p-0">
-          {isLoading && tickets.length === 0 ? (
-             <div className="flex justify-center items-center h-60">
-              <Loader2 className="h-12 w-12 animate-spin text-primary" />
-            </div>
-          ) : showEmptyState ? (
-            <div className="flex flex-col items-center justify-center h-60 border-2 border-dashed rounded-md">
-              <Info className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-muted-foreground text-lg">{searchQuery || activeFilters.size > 0 ? 'No Tickets Found' : 'No tickets in this view.'}</p>
-              <p className="text-muted-foreground text-sm">{searchQuery || activeFilters.size > 0 ? 'Your search or filters did not return any results.' : 'Try creating a new ticket.'}</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-                <Table>
+          {isLoading ? <div className="p-10 flex justify-center"><Loader2 className="animate-spin h-8 w-8 text-primary" /></div> : filteredTickets.length === 0 ? <div className="p-20 text-center text-muted-foreground"><Info className="mx-auto mb-4 h-10 w-10 opacity-20" /><p>No tickets found matching current view.</p></div> : (
+            <Table>
                 <TableHeader>
                     <TableRow>
-                    <TableHead className="w-[100px] sm:w-auto">Ticket ID</TableHead>
+                    <TableHead>Ticket ID</TableHead>
                     <TableHead>Customer</TableHead>
-                    <TableHead className="hidden md:table-cell">Reason</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>Creator</TableHead>
                     <TableHead>Assigned</TableHead>
-                    <TableHead className="text-right hidden sm:table-cell">Created</TableHead>
+                    <TableHead className="text-right">Created</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    {filteredTickets.map((ticket) => (
-                    <TableRow 
-                        key={ticket.id} 
-                        onClick={() => router.push(`/app/tickets/${ticket.id}`)}
-                        className="cursor-pointer hover:bg-muted/50 transition-colors"
-                    >
-                        <TableCell>
-                        <Badge variant="default" className="font-semibold truncate">
-                            {ticket.id}
-                        </Badge>
-                        </TableCell>
-                        <TableCell className="font-medium">{ticket.customerName}</TableCell>
-                        <TableCell className="hidden md:table-cell">
-                            <span className="text-red-600 font-semibold">{ticket.reason}</span>
-                        </TableCell>
-                        <TableCell>
-                        <Badge
-                            variant={
-                            ticket.status === 'Resolved' || ticket.status === 'Closed'
-                                ? 'outline'
-                                : ticket.status === 'On Hold'
-                                ? 'secondary'
-                                : 'default'
-                            }
-                            className={
-                                ticket.status === 'Open' ? 'bg-primary/10 text-primary border-primary/50' :
-                                ticket.status === 'On Hold' ? 'bg-yellow-500/20 text-yellow-700 border-yellow-500/50' :
-                                ''
-                            }
-                        >
-                            {ticket.status}
-                        </Badge>
-                        </TableCell>
-                        <TableCell>{ticket.createdByUserName || 'N/A'}</TableCell>
-                        <TableCell>
-                        <Badge variant="outline">{getAssignedToDisplay(ticket)}</Badge>
-                        </TableCell>
-                        <TableCell className="text-right hidden sm:table-cell">
-                        {ticket.createdAt ? format(new Date(ticket.createdAt), 'dd MMM yy, HH:mm') : 'N/A'}
-                        </TableCell>
+                    {filteredTickets.map((t) => (
+                    <TableRow key={t.id} onClick={() => router.push(`/app/tickets/${t.id}`)} className="cursor-pointer hover:bg-muted/50">
+                        <TableCell><Badge variant="default">{t.id}</Badge></TableCell>
+                        <TableCell className="font-medium">{t.customerName}</TableCell>
+                        <TableCell><Badge variant="outline">{t.status}</Badge></TableCell>
+                        <TableCell>{t.assignedToUserName || t.assignedToWorkgroupId || 'Unassigned'}</TableCell>
+                        <TableCell className="text-right">{format(new Date(t.createdAt), 'dd MMM yy')}</TableCell>
                     </TableRow>
                     ))}
                 </TableBody>
-                </Table>
-            </div>
+            </Table>
           )}
         </CardContent>
       </Card>

@@ -5,6 +5,7 @@ export interface User {
   name: string;
   email: string;
   role: Role;
+  companyId?: string | null; // ID of the company
   workgroup?: string | null; // ID of the workgroup
   location?: string | null;
   status: 'Active' | 'Inactive';
@@ -62,6 +63,7 @@ export interface Ticket {
   address?: string;
   status: TicketStatus;
   priority: TicketPriority;
+  companyId: string; // Added for multi-tenancy
   assignedToUserId?: string | null;
   assignedToUserName?: string | null;
   assignedToWorkgroupId?: string | null;
@@ -93,6 +95,7 @@ export interface Notification {
 export interface Workgroup {
   id: string;
   name: string;
+  companyId: string;
   description?: string | null;
   memberIds: string[]; // IDs of users in this workgroup
   createdAt?: any;
@@ -104,6 +107,7 @@ export interface CTIMapping {
   reason: string;
   category: string;
   type: string;
+  companyId: string;
   defaultWorkgroupId?: string | null;
   slaDurationHours?: number | null;
   breachEscalationEmail?: string | null;
@@ -136,6 +140,7 @@ export interface NavItem {
 export interface TicketSourceItem {
     id: string;
     name: string;
+    companyId: string;
     createdAt?: any;
     updatedAt?: any;
 }
@@ -143,6 +148,7 @@ export interface TicketSourceItem {
 export interface TicketServiceProductItem {
     id: string;
     name: string;
+    companyId: string;
     createdAt?: any;
     updatedAt?: any;
 }
@@ -150,6 +156,7 @@ export interface TicketServiceProductItem {
 export interface TicketCategoryItem {
     id: string;
     name: string;
+    companyId: string;
     createdAt?: any;
     updatedAt?: any;
 }
@@ -157,6 +164,7 @@ export interface TicketCategoryItem {
 export interface TicketTypeItem {
     id: string;
     name: string;
+    companyId: string;
     createdAt?: any;
     updatedAt?: any;
 }
@@ -164,6 +172,7 @@ export interface TicketTypeItem {
 export interface LocationItem {
     id: string;
     name: string;
+    companyId: string;
     createdAt?: any;
     updatedAt?: any;
 }

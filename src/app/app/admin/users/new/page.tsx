@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -16,15 +15,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { auth, db } from '@/lib/firebase';
+import { useAuth } from '@/contexts/AuthContext';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { doc, setDoc, serverTimestamp, collection, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp, collection, query, orderBy, onSnapshot, where } from 'firebase/firestore';
 import { ALL_ROLES } from '@/config/site';
-import type { User, Role } from '@/types';
+import type { User, Role, Company } from '@/types';
 import { Switch } from '@/components/ui/switch';
 
 const newUserFormSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Invalid email address'),
+  companyId: z.string().min(1, 'Company is required'),
   workgroup: z.string().optional().nullable(),
   location: z.string().optional().nullable(),
   role: z.enum(ALL_ROLES as [Role, ...Role[]], { required_error: 'Role is required' }),
@@ -40,16 +41,21 @@ type NewUserFormValues = z.infer<typeof newUserFormSchema>;
 
 export default function NewUserPage() {
   const router = useRouter();
+  const { user: currentUser } = useAuth();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [workgroups, setWorkgroups] = useState<string[]>([]);
   const [locations, setLocations] = useState<string[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
+
+  const isOwner = currentUser?.role === 'Owner';
 
   const form = useForm<NewUserFormValues>({
     resolver: zodResolver(newUserFormSchema),
     defaultValues: {
       name: '',
       email: '',
+      companyId: isOwner ? '' : (currentUser?.companyId || ''),
       workgroup: '',
       location: '',
       role: 'Agent',
@@ -60,58 +66,62 @@ export default function NewUserPage() {
   });
 
   useEffect(() => {
-    const workgroupUnsubscribe = onSnapshot(
-      query(collection(db, 'workgroups'), orderBy('name', 'asc')),
-      (snapshot) => {
+    if (!currentUser) return;
+
+    // Filter workgroups by company
+    const wgQuery = isOwner 
+      ? query(collection(db, 'workgroups'), orderBy('name', 'asc'))
+      : query(collection(db, 'workgroups'), where('companyId', '==', currentUser.companyId), orderBy('name', 'asc'));
+
+    const workgroupUnsubscribe = onSnapshot(wgQuery, (snapshot) => {
         setWorkgroups(snapshot.docs.map((doc) => doc.data().name));
-      },
-      (error) => {
+      }, (error) => {
         console.error('Error fetching workgroups:', error);
-        toast({
-          title: 'Error',
-          description: 'Could not fetch workgroups.',
-          variant: 'destructive',
-        });
       }
     );
     
-    const locationUnsubscribe = onSnapshot(
-      query(collection(db, 'ticketLocations'), orderBy('name', 'asc')),
-      (snapshot) => {
+    // Filter locations by company
+    const locQuery = isOwner
+      ? query(collection(db, 'ticketLocations'), orderBy('name', 'asc'))
+      : query(collection(db, 'ticketLocations'), where('companyId', '==', currentUser.companyId), orderBy('name', 'asc'));
+
+    const locationUnsubscribe = onSnapshot(locQuery, (snapshot) => {
         setLocations(snapshot.docs.map((doc) => doc.data().name));
-      },
-      (error) => {
+      }, (error) => {
         console.error('Error fetching locations:', error);
-        toast({
-          title: 'Error',
-          description: 'Could not fetch locations.',
-          variant: 'destructive',
-        });
       }
     );
+
+    // Fetch companies for Owner only
+    let companyUnsubscribe = () => {};
+    if (isOwner) {
+      companyUnsubscribe = onSnapshot(query(collection(db, 'companies'), orderBy('name', 'asc')), (snapshot) => {
+        setCompanies(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Company)));
+      });
+    }
 
     return () => {
       workgroupUnsubscribe();
       locationUnsubscribe();
+      companyUnsubscribe();
     }
-  }, [toast]);
+  }, [currentUser, isOwner]);
 
   const onSubmit = async (data: NewUserFormValues) => {
     setIsLoading(true);
     try {
-      // Create user in Firebase Auth first
       const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
       const firebaseUser = userCredential.user;
 
-      // Then, create the user profile in Firestore
       const userDocRef = doc(db, 'users', firebaseUser.uid);
       
       const newUserForFirestore: Omit<User, 'id' | 'createdAt' | 'updatedAt'> & { createdAt: any; updatedAt: any } = {
         name: data.name,
         email: firebaseUser.email!,
         role: data.role,
-        workgroup: data.workgroup || null, // Ensure null if empty
-        location: data.location || null,   // Ensure null if empty
+        companyId: data.companyId,
+        workgroup: data.workgroup || null,
+        location: data.location || null,
         status: data.status ? 'Active' : 'Inactive',
         avatar: `https://placehold.co/100x100.png?text=${data.name.charAt(0)}`,
         createdAt: serverTimestamp(),
@@ -122,22 +132,15 @@ export default function NewUserPage() {
 
       toast({
         title: 'User Created Successfully',
-        description: `User ${data.name} has been created with the role ${data.role}.`,
+        description: `User ${data.name} has been created.`,
       });
-      form.reset();
       router.push('/app/admin/users');
 
     } catch (error: any) {
-      let errorMessage = 'Failed to create user. Please try again.';
-      if (error.code === 'auth/email-already-in-use') {
-        errorMessage = 'This email address is already in use.';
-      } else if (error.code === 'auth/weak-password') {
-        errorMessage = 'The password is too weak.';
-      }
       console.error('Create user error:', error);
       toast({
         title: 'User Creation Failed',
-        description: errorMessage,
+        description: error.message || 'Failed to create user.',
         variant: 'destructive',
       });
     } finally {
@@ -150,7 +153,7 @@ export default function NewUserPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight font-headline">Create New User</h1>
-          <p className="text-muted-foreground">Fill in the details to add a new user to the system.</p>
+          <p className="text-muted-foreground">Add a new user to {isOwner ? 'the system' : 'your company'}.</p>
         </div>
         <Button variant="outline" asChild>
           <Link href="/app/admin/users">
@@ -164,7 +167,7 @@ export default function NewUserPage() {
         <Card className="shadow-xl">
           <CardHeader>
             <CardTitle>User Details</CardTitle>
-            <CardDescription>Provide the necessary information for the new user account.</CardDescription>
+            <CardDescription>Provide the necessary information for the new account.</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-4">
@@ -178,6 +181,30 @@ export default function NewUserPage() {
                 <Input id="email" type="email" {...form.register('email')} placeholder="user@example.com" disabled={isLoading} />
                 {form.formState.errors.email && <p className="text-sm text-destructive mt-1">{form.formState.errors.email.message}</p>}
               </div>
+
+              {isOwner && (
+                <div>
+                  <Label htmlFor="companyId">Company</Label>
+                  <Controller
+                    name="companyId"
+                    control={form.control}
+                    render={({ field }) => (
+                      <Select onValueChange={field.onChange} value={field.value} disabled={isLoading}>
+                        <SelectTrigger id="companyId">
+                          <SelectValue placeholder="Select a company" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {companies.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                  {form.formState.errors.companyId && <p className="text-sm text-destructive mt-1">{form.formState.errors.companyId.message}</p>}
+                </div>
+              )}
+
               <div>
                 <Label htmlFor="workgroup">Workgroup (Optional)</Label>
                 <Controller
@@ -197,28 +224,6 @@ export default function NewUserPage() {
                     </Select>
                   )}
                 />
-                 {form.formState.errors.workgroup && <p className="text-sm text-destructive mt-1">{form.formState.errors.workgroup.message}</p>}
-              </div>
-              <div>
-                <Label htmlFor="location">Location (Optional)</Label>
-                 <Controller
-                  name="location"
-                  control={form.control}
-                  render={({ field }) => (
-                    <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'} disabled={isLoading}>
-                      <SelectTrigger id="location">
-                        <SelectValue placeholder="Select a location" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">-- No Location --</SelectItem>
-                        {locations.map((loc) => (
-                          <SelectItem key={loc} value={loc}>{loc}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                {form.formState.errors.location && <p className="text-sm text-destructive mt-1">{form.formState.errors.location.message}</p>}
               </div>
             </div>
 
@@ -229,7 +234,7 @@ export default function NewUserPage() {
                   name="role"
                   control={form.control}
                   render={({ field }) => (
-                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoading}>
+                    <Select onValueChange={field.onChange} value={field.value} disabled={isLoading}>
                       <SelectTrigger id="role">
                         <SelectValue placeholder="Select a role" />
                       </SelectTrigger>
@@ -243,29 +248,7 @@ export default function NewUserPage() {
                 />
                 {form.formState.errors.role && <p className="text-sm text-destructive mt-1">{form.formState.errors.role.message}</p>}
               </div>
-               <div>
-                <Label htmlFor="status-switch" className="mb-2 block">Status</Label>
-                 <div className="flex items-center space-x-3">
-                    <Controller
-                        name="status"
-                        control={form.control}
-                        render={({ field }) => (
-                            <Switch
-                                id="status-switch"
-                                checked={field.value}
-                                onCheckedChange={field.onChange}
-                                disabled={isLoading}
-                                aria-readonly={isLoading}
-                            />
-                        )}
-                    />
-                    <Label htmlFor="status-switch" className="text-muted-foreground font-normal">
-                        {form.watch('status') ? 'Active' : 'Inactive'}
-                    </Label>
-                 </div>
-                 <p className="text-xs text-muted-foreground mt-1">New user will be set to this status upon creation.</p>
-                {form.formState.errors.status && <p className="text-sm text-destructive mt-1">{form.formState.errors.status.message}</p>}
-              </div>
+
               <div>
                 <Label htmlFor="password">Password</Label>
                 <Input id="password" type="password" {...form.register('password')} placeholder="••••••••" disabled={isLoading} />
@@ -276,10 +259,21 @@ export default function NewUserPage() {
                 <Input id="confirmPassword" type="password" {...form.register('confirmPassword')} placeholder="••••••••" disabled={isLoading} />
                 {form.formState.errors.confirmPassword && <p className="text-sm text-destructive mt-1">{form.formState.errors.confirmPassword.message}</p>}
               </div>
+
+               <div className="flex items-center space-x-3 pt-2">
+                    <Controller
+                        name="status"
+                        control={form.control}
+                        render={({ field }) => (
+                            <Switch checked={field.value} onCheckedChange={field.onChange} disabled={isLoading} />
+                        )}
+                    />
+                    <Label>Active Status</Label>
+                </div>
             </div>
           </CardContent>
           <CardFooter className="border-t pt-6">
-            <Button type="submit" disabled={isLoading} size="lg">
+            <Button type="submit" disabled={isLoading} size="lg" className="w-full sm:w-auto">
               {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
               Create User Account
             </Button>
