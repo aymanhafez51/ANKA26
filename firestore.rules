@@ -1,3 +1,4 @@
+
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -53,11 +54,26 @@ service cloud.firestore {
       allow create: if isAuthenticated();
     }
 
-    match /ticketCategories/{id} { allow read, write: if isAuthenticated(); }
-    match /ticketTypes/{id} { allow read, write: if isAuthenticated(); }
-    match /ticketSources/{id} { allow read, write: if isAuthenticated(); }
-    match /ticketServiceProducts/{id} { allow read, write: if isAuthenticated(); }
-    match /ticketLocations/{id} { allow read, write: if isAuthenticated(); }
+    match /ticketCategories/{id} { 
+      allow read: if isAuthenticated() && isSameCompany(resource.data); 
+      allow write: if isAdmin() && isSameCompany(request.resource.data); 
+    }
+    match /ticketTypes/{id} { 
+      allow read: if isAuthenticated() && isSameCompany(resource.data); 
+      allow write: if isAdmin() && isSameCompany(request.resource.data); 
+    }
+    match /ticketSources/{id} { 
+      allow read: if isAuthenticated() && isSameCompany(resource.data); 
+      allow write: if isAdmin() && isSameCompany(request.resource.data); 
+    }
+    match /ticketServiceProducts/{id} { 
+      allow read: if isAuthenticated() && isSameCompany(resource.data); 
+      allow write: if isAdmin() && isSameCompany(request.resource.data); 
+    }
+    match /ticketLocations/{id} { 
+      allow read: if isAuthenticated() && isSameCompany(resource.data); 
+      allow write: if isAdmin() && isSameCompany(request.resource.data); 
+    }
     match /counters/{id} { allow read, write: if isAuthenticated(); }
   }
 }
