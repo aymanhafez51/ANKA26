@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -53,6 +53,11 @@ export default function NewUserPage() {
   const [companies, setCompanies] = useState<Company[]>([]);
 
   const isOwner = currentUser?.role === 'Owner';
+
+  const rolesAvailable = useMemo(() => {
+    if (isOwner) return ALL_ROLES;
+    return ALL_ROLES.filter(role => role !== 'Owner');
+  }, [isOwner]);
 
   const form = useForm<NewUserFormValues>({
     resolver: zodResolver(newUserFormSchema),
@@ -274,7 +279,7 @@ export default function NewUserPage() {
                         <SelectValue placeholder="Select a role" />
                       </SelectTrigger>
                       <SelectContent>
-                        {ALL_ROLES.map((role) => (
+                        {rolesAvailable.map((role) => (
                           <SelectItem key={role} value={role}>{role}</SelectItem>
                         ))}
                       </SelectContent>

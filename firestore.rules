@@ -40,11 +40,19 @@ service cloud.firestore {
       );
       allow create: if isSignedIn() && (
         isOwner() || 
-        (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none')))
+        (
+          hasRole('Admin') && 
+          isFromCompany(request.resource.data.get('companyId', 'none')) &&
+          request.resource.data.get('role', 'Agent') != 'Owner'
+        )
       );
       allow update: if isSignedIn() && (
         isOwner() || 
-        (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none')))
+        (
+          hasRole('Admin') && 
+          isFromCompany(resource.data.get('companyId', 'none')) &&
+          request.resource.data.get('role', 'Agent') != 'Owner'
+        )
       );
       allow delete: if isSignedIn() && isOwner();
     }
@@ -95,7 +103,7 @@ service cloud.firestore {
       );
       allow update, delete: if isSignedIn() && (
         isOwner() || 
-        (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none')))
+        isFromCompany(resource.data.get('companyId', 'none'))
       );
     }
     
@@ -108,23 +116,28 @@ service cloud.firestore {
     
     match /ticketCategories/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
-      allow write: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
+      allow create, update: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /ticketTypes/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
-      allow write: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
+      allow create, update: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /ticketSources/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
-      allow write: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
+      allow create, update: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /ticketServiceProducts/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
-      allow write: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
+      allow create, update: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /ticketLocations/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
-      allow write: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
+      allow create, update: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /counters/{id} { 
       allow read, write: if isSignedIn(); 
