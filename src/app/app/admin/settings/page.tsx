@@ -10,7 +10,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PlusCircle, Edit, Trash2, Loader2, Settings, Info } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PlusCircle, Edit, Trash2, Loader2, Settings, Info, ListFilter } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -158,11 +159,11 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
   };
 
   return (
-    <Card className="shadow-lg mt-4">
+    <Card className="shadow-lg mt-4 border-primary/10">
       <CardHeader className="flex flex-row justify-between items-center">
         <div>
           <CardTitle>Manage {itemNamePlural}</CardTitle>
-          <CardDescription>Add, edit, or remove {itemNamePlural.toLowerCase()}.</CardDescription>
+          <CardDescription>Add, edit, or remove {itemNamePlural.toLowerCase()} in the system.</CardDescription>
         </div>
         <Button onClick={() => handleOpenDialog()}>
           <PlusCircle className="mr-2 h-5 w-5" /> Add New {itemNameSingular}
@@ -190,7 +191,7 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
               </TableHeader>
               <TableBody>
                 {items.map((item) => (
-                  <TableRow key={item.id}>
+                  <TableRow key={item.id} className="hover:bg-muted/30 transition-colors">
                     <TableCell className="font-medium">{item.name}</TableCell>
                     {isWorkgroup && <TableCell>{item.description || 'N/A'}</TableCell>}
                     <TableCell className="text-right space-x-1">
@@ -261,6 +262,17 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
 }
 
 export default function SystemListsPage() {
+  const [activeList, setActiveList] = useState('categories');
+
+  const listOptions = [
+    { value: 'categories', label: 'Ticket Categories' },
+    { value: 'types', label: 'Ticket Types' },
+    { value: 'sources', label: 'Ticket Sources' },
+    { value: 'service-products', label: 'Ticket Service/Products' },
+    { value: 'workgroups', label: 'Workgroups' },
+    { value: 'locations', label: 'Locations' },
+  ];
+
   return (
     <div className="space-y-6 py-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -270,17 +282,27 @@ export default function SystemListsPage() {
         </div>
       </div>
 
-      <Tabs defaultValue="categories" className="w-full">
-        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-6">
-          <TabsTrigger value="categories">Manage Categories</TabsTrigger>
-          <TabsTrigger value="types">Manage Types</TabsTrigger>
-          <TabsTrigger value="sources">Manage Sources</TabsTrigger>
-          <TabsTrigger value="service-products">Manage Service/Products</TabsTrigger>
-          <TabsTrigger value="workgroups">Manage Workgroups</TabsTrigger>
-          <TabsTrigger value="locations">Manage Locations</TabsTrigger>
-        </TabsList>
+      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-muted/30 p-4 rounded-xl border border-border/50 shadow-sm">
+        <div className="flex items-center gap-2">
+          <ListFilter className="h-5 w-5 text-primary" />
+          <Label htmlFor="list-selector" className="text-sm font-semibold whitespace-nowrap">Select list to manage:</Label>
+        </div>
+        <Select value={activeList} onValueChange={setActiveList}>
+          <SelectTrigger id="list-selector" className="w-full sm:w-[300px] bg-background">
+            <SelectValue placeholder="Select a list" />
+          </SelectTrigger>
+          <SelectContent>
+            {listOptions.map((opt) => (
+              <SelectItem key={opt.value} value={opt.value}>
+                {opt.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
-        <TabsContent value="categories">
+      <Tabs value={activeList} className="w-full">
+        <TabsContent value="categories" className="mt-0">
           <ManageList<TicketCategoryItem, typeof nameSchema>
             collectionName="ticketCategories"
             itemNameSingular="Category"
@@ -290,7 +312,7 @@ export default function SystemListsPage() {
           />
         </TabsContent>
         
-        <TabsContent value="types">
+        <TabsContent value="types" className="mt-0">
           <ManageList<TicketTypeItem, typeof nameSchema>
             collectionName="ticketTypes"
             itemNameSingular="Type"
@@ -300,7 +322,7 @@ export default function SystemListsPage() {
           />
         </TabsContent>
 
-        <TabsContent value="sources">
+        <TabsContent value="sources" className="mt-0">
           <ManageList<TicketSourceItem, typeof nameSchema>
             collectionName="ticketSources"
             itemNameSingular="Source"
@@ -310,7 +332,7 @@ export default function SystemListsPage() {
           />
         </TabsContent>
 
-        <TabsContent value="service-products">
+        <TabsContent value="service-products" className="mt-0">
           <ManageList<TicketServiceProductItem, typeof nameSchema>
             collectionName="ticketServiceProducts"
             itemNameSingular="Service/Product"
@@ -320,7 +342,7 @@ export default function SystemListsPage() {
           />
         </TabsContent>
 
-        <TabsContent value="workgroups">
+        <TabsContent value="workgroups" className="mt-0">
            <ManageList<Workgroup, typeof workgroupSchema>
             collectionName="workgroups"
             itemNameSingular="Workgroup"
@@ -331,7 +353,7 @@ export default function SystemListsPage() {
           />
         </TabsContent>
         
-        <TabsContent value="locations">
+        <TabsContent value="locations" className="mt-0">
            <ManageList<LocationItem, typeof nameSchema>
             collectionName="ticketLocations"
             itemNameSingular="Location"
