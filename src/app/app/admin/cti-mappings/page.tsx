@@ -14,8 +14,9 @@ import { PlusCircle, Edit, Trash2, Loader2, Settings, Building2, Info } from 'lu
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { db } from '@/lib/firebase';
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp, where } from 'firebase/firestore';
+import { db, storage } from '@/lib/firebase';
+import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp, where, Timestamp, setDoc } from 'firebase/firestore';
+import { ref, uploadString } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import type { CTIMapping, Company } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
@@ -95,7 +96,15 @@ export default function CTIMappingsPage() {
     const mappingsQuery = query(mappingsRef, where('companyId', '==', effectiveCompanyId), orderBy('reason', 'asc'));
 
     const unsubscribe = onSnapshot(mappingsQuery, (querySnapshot) => {
-      const fetchedMappings: CTIMapping[] = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CTIMapping));
+      const fetchedMappings: CTIMapping[] = querySnapshot.docs.map(doc => {
+          const data = doc.data();
+          return { 
+            id: doc.id, 
+            ...data,
+            createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : data.createdAt,
+            updatedAt: data.updatedAt instanceof Timestamp ? data.updatedAt.toDate().toISOString() : data.updatedAt,
+          } as CTIMapping;
+      });
       setMappings(fetchedMappings);
       setIsLoading(false);
     }, async (error) => {
@@ -159,6 +168,8 @@ export default function CTIMappingsPage() {
         updatedAt: serverTimestamp(),
       };
 
+      let mappingId = editingMapping?.id;
+
       if (editingMapping) {
         const mappingDocRef = doc(db, 'ctiMappings', editingMapping.id);
         updateDoc(mappingDocRef, submissionData)
@@ -167,13 +178,31 @@ export default function CTIMappingsPage() {
           });
         toast({ title: 'Mapping Updated', description: `Mapping for "${data.reason}" has been updated.` });
       } else {
+        const newMappingRef = doc(collection(db, 'ctiMappings'));
+        mappingId = newMappingRef.id;
         submissionData.createdAt = serverTimestamp();
-        addDoc(collection(db, 'ctiMappings'), submissionData)
+        
+        setDoc(newMappingRef, submissionData)
           .catch(async () => {
              errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ctiMappings', operation: 'create', requestResourceData: submissionData }));
           });
         toast({ title: 'Mapping Added', description: `New mapping for "${data.reason}" has been added.` });
       }
+
+      // Backup to Firebase Storage as requested
+      if (mappingId) {
+        const backupData = {
+            ...submissionData,
+            id: mappingId,
+            updatedAt: new Date().toISOString(),
+            createdAt: editingMapping ? editingMapping.createdAt : new Date().toISOString()
+        };
+        const storagePath = `backups/cti-mappings/${effectiveCompanyId}/${mappingId}.json`;
+        const sRef = ref(storage, storagePath);
+        uploadString(sRef, JSON.stringify(backupData, null, 2), 'raw')
+            .catch(err => console.error("Storage backup failed:", err));
+      }
+
       setIsDialogOpen(false);
       form.reset();
     } catch (error) {
