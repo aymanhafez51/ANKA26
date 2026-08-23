@@ -13,21 +13,25 @@ service cloud.firestore {
       return exists(path) ? get(path).data : {};
     }
 
-    function hasRole(role) {
-      return isSignedIn() && getUserData().get('role', 'Agent') == role;
+    function getUserRole() {
+      return getUserData().get('role', 'Agent');
+    }
+
+    function getUserCompanyId() {
+      return getUserData().get('companyId', 'none');
     }
 
     function isOwner() {
-      return hasRole('Owner');
+      return isSignedIn() && getUserRole() == 'Owner';
     }
 
     function isAdmin() {
-      let role = getUserData().get('role', 'Agent');
+      let role = getUserRole();
       return isSignedIn() && (role == 'Admin' || role == 'Owner');
     }
 
     function isFromCompany(companyId) {
-      return isSignedIn() && getUserData().get('companyId', 'none') == companyId;
+      return isSignedIn() && getUserCompanyId() == companyId;
     }
 
     // --- Collection Rules ---
@@ -41,7 +45,7 @@ service cloud.firestore {
       allow create: if isSignedIn() && (
         isOwner() || 
         (
-          hasRole('Admin') && 
+          getUserRole() == 'Admin' && 
           isFromCompany(request.resource.data.get('companyId', 'none')) &&
           request.resource.data.get('role', 'Agent') != 'Owner'
         )
@@ -49,8 +53,8 @@ service cloud.firestore {
       allow update: if isSignedIn() && (
         isOwner() || 
         (
-          hasRole('Admin') && 
-          isFromCompany(resource.data.get('companyId', 'none')) &&
+          getUserRole() == 'Admin' && 
+          isFromCompany(request.resource.data.get('companyId', 'none')) &&
           request.resource.data.get('role', 'Agent') != 'Owner'
         )
       );
@@ -79,12 +83,16 @@ service cloud.firestore {
     
     match /workgroups/{id} {
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
-      allow create, update, delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow create: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow update: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     
     match /ctiMappings/{id} {
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
-      allow create, update, delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow create: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow update: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     
     match /notifications/{id} {
@@ -96,23 +104,33 @@ service cloud.firestore {
     
     match /ticketCategories/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
-      allow create, update, delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow create: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow update: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /ticketTypes/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
-      allow create, update, delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow create: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow update: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /ticketSources/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
-      allow create, update, delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow create: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow update: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /ticketServiceProducts/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
-      allow create, update, delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow create: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow update: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /ticketLocations/{id} { 
       allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
-      allow create, update, delete: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow create: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow update: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(request.resource.data.get('companyId', 'none'))));
+      allow delete: if isSignedIn() && (isOwner() || (getUserRole() == 'Admin' && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /counters/{id} { 
       allow read, write: if isSignedIn(); 
