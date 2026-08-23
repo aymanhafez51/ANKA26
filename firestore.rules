@@ -2,180 +2,132 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Helper functions
-    function isAuthenticated() {
+    // --- Helper Functions ---
+    
+    function isSignedIn() {
       return request.auth != null;
     }
-    
+
     function getUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      let path = /databases/$(database)/documents/users/$(request.auth.uid);
+      return exists(path) ? get(path).data : {};
     }
-    
-    function getRole() {
-      let user = getUserData();
-      return user.get('role', 'Agent');
-    }
-    
-    function getUserCompanyId() {
-      let user = getUserData();
-      return user.get('companyId', 'none');
+
+    function hasRole(role) {
+      return isSignedIn() && getUserData().get('role', 'Agent') == role;
     }
 
     function isOwner() {
-      return isAuthenticated() && getRole() == 'Owner';
-    }
-    
-    function isAdmin() {
-      let role = getRole();
-      return isAuthenticated() && (role == 'Admin' || role == 'Owner');
+      return hasRole('Owner');
     }
 
-    // Collection rules
+    function isAdmin() {
+      let role = getUserData().get('role', 'Agent');
+      return isSignedIn() && (role == 'Admin' || role == 'Owner');
+    }
+
+    function isFromCompany(companyId) {
+      return isSignedIn() && getUserData().get('companyId', 'none') == companyId;
+    }
+
+    // --- Collection Rules ---
+
     match /users/{userId} {
-      allow read: if isAuthenticated() && (
+      allow read: if isSignedIn() && (
         request.auth.uid == userId || 
-        getRole() == 'Owner' || 
-        getUserCompanyId() == resource.data.get('companyId', 'none')
+        isOwner() || 
+        isFromCompany(resource.data.get('companyId', 'none'))
       );
-      allow create: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == request.resource.data.get('companyId', 'none'))
+      allow create: if isSignedIn() && (
+        isOwner() || 
+        (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none')))
       );
-      allow update: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == resource.data.get('companyId', 'none'))
+      allow update: if isSignedIn() && (
+        isOwner() || 
+        (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none')))
       );
-      allow delete: if isAuthenticated() && getRole() == 'Owner';
+      allow delete: if isSignedIn() && isOwner();
     }
     
     match /tickets/{ticketId} {
-      allow read: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        getUserCompanyId() == resource.data.get('companyId', 'none')
+      allow read: if isSignedIn() && (
+        isOwner() || 
+        isFromCompany(resource.data.get('companyId', 'none'))
       );
-      allow create: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        getUserCompanyId() == request.resource.data.get('companyId', 'none')
+      allow create: if isSignedIn() && (
+        isOwner() || 
+        isFromCompany(request.resource.data.get('companyId', 'none'))
       );
-      allow update, delete: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        getUserCompanyId() == resource.data.get('companyId', 'none')
+      allow update, delete: if isSignedIn() && (
+        isOwner() || 
+        isFromCompany(resource.data.get('companyId', 'none'))
       );
     }
     
     match /companies/{companyId} {
-      allow read: if isAuthenticated();
+      allow read: if isSignedIn();
       allow write: if isOwner();
     }
     
     match /workgroups/{id} {
-      allow read: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        getUserCompanyId() == resource.data.get('companyId', 'none')
+      allow read: if isSignedIn() && (
+        isOwner() || 
+        isFromCompany(resource.data.get('companyId', 'none'))
       );
-      allow create: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == request.resource.data.get('companyId', 'none'))
+      allow create: if isSignedIn() && (
+        isOwner() || 
+        (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none')))
       );
-      allow update, delete: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == resource.data.get('companyId', 'none'))
+      allow update, delete: if isSignedIn() && (
+        isOwner() || 
+        (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none')))
       );
     }
     
     match /ctiMappings/{id} {
-      allow read: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        getUserCompanyId() == resource.data.get('companyId', 'none')
+      allow read: if isSignedIn() && (
+        isOwner() || 
+        isFromCompany(resource.data.get('companyId', 'none'))
       );
-      allow create: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == request.resource.data.get('companyId', 'none'))
+      allow create: if isSignedIn() && (
+        isOwner() || 
+        (hasRole('Admin') && isFromCompany(request.resource.data.get('companyId', 'none')))
       );
-      allow update, delete: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == resource.data.get('companyId', 'none'))
+      allow update, delete: if isSignedIn() && (
+        isOwner() || 
+        (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none')))
       );
     }
     
     match /notifications/{id} {
-      allow read, write: if isAuthenticated() && request.auth.uid == resource.data.userId;
-      allow create: if isAuthenticated();
+      allow read, write: if isSignedIn() && request.auth.uid == resource.data.userId;
+      allow create: if isSignedIn();
     }
 
-    // System list collections
+    // --- System List Collections ---
+    
     match /ticketCategories/{id} { 
-      allow read: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        getUserCompanyId() == resource.data.get('companyId', 'none')
-      );
-      allow create: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == request.resource.data.get('companyId', 'none'))
-      );
-      allow update, delete: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == resource.data.get('companyId', 'none'))
-      );
+      allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
+      allow write: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /ticketTypes/{id} { 
-      allow read: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        getUserCompanyId() == resource.data.get('companyId', 'none')
-      );
-      allow create: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == request.resource.data.get('companyId', 'none'))
-      );
-      allow update, delete: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == resource.data.get('companyId', 'none'))
-      );
+      allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
+      allow write: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /ticketSources/{id} { 
-      allow read: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        getUserCompanyId() == resource.data.get('companyId', 'none')
-      );
-      allow create: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == request.resource.data.get('companyId', 'none'))
-      );
-      allow update, delete: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == resource.data.get('companyId', 'none'))
-      );
+      allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
+      allow write: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /ticketServiceProducts/{id} { 
-      allow read: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        getUserCompanyId() == resource.data.get('companyId', 'none')
-      );
-      allow create: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == request.resource.data.get('companyId', 'none'))
-      );
-      allow update, delete: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == resource.data.get('companyId', 'none'))
-      );
+      allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
+      allow write: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /ticketLocations/{id} { 
-      allow read: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        getUserCompanyId() == resource.data.get('companyId', 'none')
-      );
-      allow create: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == request.resource.data.get('companyId', 'none'))
-      );
-      allow update, delete: if isAuthenticated() && (
-        getRole() == 'Owner' || 
-        (getRole() == 'Admin' && getUserCompanyId() == resource.data.get('companyId', 'none'))
-      );
+      allow read: if isSignedIn() && (isOwner() || isFromCompany(resource.data.get('companyId', 'none')));
+      allow write: if isSignedIn() && (isOwner() || (hasRole('Admin') && isFromCompany(resource.data.get('companyId', 'none'))));
     }
     match /counters/{id} { 
-      allow read, write: if isAuthenticated(); 
+      allow read, write: if isSignedIn(); 
     }
   }
 }

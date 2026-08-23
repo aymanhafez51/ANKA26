@@ -15,7 +15,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { db, storage } from '@/lib/firebase';
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp, where, Timestamp, setDoc } from 'firebase/firestore';
+import { collection, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp, where, Timestamp, setDoc } from 'firebase/firestore';
 import { ref, uploadString } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import type { CTIMapping, Company } from '@/types';
@@ -79,7 +79,7 @@ export default function CTIMappingsPage() {
   }, [user, isOwner]);
 
   useEffect(() => {
-    if (!user || (isOwner && !selectedCompanyId)) {
+    if (!user || (isOwner && !selectedCompanyId) || !effectiveCompanyId) {
       setMappings([]);
       setCategories([]);
       setTypes([]);
@@ -189,7 +189,6 @@ export default function CTIMappingsPage() {
         toast({ title: 'Mapping Added', description: `New mapping for "${data.reason}" has been added.` });
       }
 
-      // Backup to Firebase Storage as requested
       if (mappingId) {
         const backupData = {
             ...submissionData,
