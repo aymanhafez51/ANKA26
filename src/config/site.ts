@@ -3,14 +3,14 @@ import { LayoutDashboard, TicketPlus, Settings, Users, Group, ListChecks, Bell, 
 
 export const APP_NAME = 'ANKA Smart Flow';
 
-export const ALL_ROLES: Role[] = ['Agent', 'Supervisor', 'Admin', 'Owner', 'CSC Agent'];
+export const ALL_ROLES: Role[] = ['Agent', 'Supervisor', 'Admin', 'Owner'];
 export const ADMIN_ROLES: Role[] = ['Admin', 'Owner'];
 export const SUPERVISOR_ROLES: Role[] = ['Supervisor', 'Admin', 'Owner'];
 
 export const NAV_LINKS: NavItem[] = [
   { label: 'Dashboard', href: '/app', icon: LayoutDashboard, roles: ALL_ROLES },
   { label: 'Overview', href: '/app/overview', icon: Home, roles: ALL_ROLES },
-  { label: 'Create Ticket', href: '/app/tickets/new', icon: TicketPlus, roles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin'] },
+  { label: 'Create Ticket', href: '/app/tickets/new', icon: TicketPlus, roles: ['Agent', 'Supervisor', 'Admin'] },
   {
     label: 'Tickets',
     href: '/app/tickets',
@@ -19,7 +19,7 @@ export const NAV_LINKS: NavItem[] = [
     children: [
       { label: 'Open Tickets', href: '/app/tickets/open', icon: FolderOpen, roles: ALL_ROLES },
       { label: 'My Created Tickets', href: '/app/tickets/my-created', icon: ListChecks, roles: ALL_ROLES },
-      { label: 'Unassigned Pool', href: '/app/tickets/unassigned', icon: Search, roles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
+      { label: 'Unassigned Pool', href: '/app/tickets/unassigned', icon: Search, roles: ['Agent', 'Supervisor', 'Admin', 'Owner'] },
       { label: 'All Tickets', href: '/app/tickets/all', icon: ListChecks, roles: SUPERVISOR_ROLES },
     ],
   },

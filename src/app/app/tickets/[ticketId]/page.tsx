@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -147,7 +145,7 @@ export default function TicketDetailPage() {
   const [workgroups, setWorkgroups] = useState<string[]>([]);
   const [assignableUsers, setAssignableUsers] = useState<Pick<AppUser, 'id' | 'name'>[]>([]);
 
-  const canCloseTicket = user && ['Admin', 'Supervisor', 'CSC Agent'].includes(user.role);
+  const canCloseTicket = user && ['Admin', 'Supervisor'].includes(user.role);
   const canReassign = user && ['Supervisor', 'Admin'].includes(user.role);
 
   const attachmentForm = useForm<AddAttachmentFormValues>({
@@ -256,13 +254,14 @@ export default function TicketDetailPage() {
       }
     );
     
-    const usersQuery = query(collection(db, 'users'), where('role', '==', 'CSC Agent'));
+    // Fetch users with 'Agent' role for assignment
+    const usersQuery = query(collection(db, 'users'), where('role', '==', 'Agent'));
     const usersUnsubscribe = onSnapshot(usersQuery, (snapshot) => {
         const users = snapshot.docs.map(doc => ({ id: doc.id, name: doc.data().name as string }));
         setAssignableUsers(users);
     }, (error) => {
         console.error("Error fetching users:", error);
-        toast({ title: 'Error', description: 'Could not fetch CSC Agent list.', variant: 'destructive' });
+        toast({ title: 'Error', description: 'Could not fetch Agent list.', variant: 'destructive' });
     });
 
     return () => {
@@ -735,7 +734,7 @@ export default function TicketDetailPage() {
                                 render={({ field }) => (
                                 <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'} disabled={isSubmittingAssignment}>
                                     <SelectTrigger id="assignedToUserId">
-                                    <SelectValue placeholder="Select CSC agent..." />
+                                    <SelectValue placeholder="Select agent..." />
                                     </SelectTrigger>
                                     <SelectContent>
                                     <SelectItem value="none">-- Unassign --</SelectItem>

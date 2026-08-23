@@ -1,6 +1,4 @@
-
-
-export type Role = 'Agent' | 'Supervisor' | 'Admin' | 'Owner' | 'CSC Agent';
+export type Role = 'Agent' | 'Supervisor' | 'Admin' | 'Owner';
 
 export interface User {
   id: string;

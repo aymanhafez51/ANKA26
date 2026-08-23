@@ -183,11 +183,11 @@ export default function DashboardPage() {
   }, [user]);
 
   const metricCards = [
-    { title: 'My Actionable Queue', value: metrics.myActionableQueue, icon: ListFilter, color: 'text-primary', forRoles: ['Agent', 'CSC Agent', 'Supervisor'], href: '/app/overview' },
+    { title: 'My Actionable Queue', value: metrics.myActionableQueue, icon: ListFilter, color: 'text-primary', forRoles: ['Agent', 'Supervisor'], href: '/app/overview' },
     { title: 'Total Open Tickets', value: metrics.totalOpenTickets, icon: BarChartIcon, color: 'text-accent', forRoles: ['Supervisor', 'Admin', 'Owner'], href: '/app/tickets/open' },
-    { title: 'Unassigned Tickets', value: metrics.unassignedTickets, icon: Inbox, color: 'text-orange-500', forRoles: ['Admin', 'Supervisor', 'CSC Agent'], href: '/app/tickets/unassigned' },
-    { title: 'Tickets Closed Today', value: metrics.ticketsClosedToday, icon: CheckCircle, color: 'text-green-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
-    { title: 'SLA At Risk', value: metrics.slaAtRisk, icon: AlertTriangle, color: 'text-yellow-500', forRoles: ['Agent', 'CSC Agent', 'Supervisor', 'Admin', 'Owner'] },
+    { title: 'Unassigned Tickets', value: metrics.unassignedTickets, icon: Inbox, color: 'text-orange-500', forRoles: ['Admin', 'Supervisor'], href: '/app/tickets/unassigned' },
+    { title: 'Tickets Closed Today', value: metrics.ticketsClosedToday, icon: CheckCircle, color: 'text-green-500', forRoles: ['Agent', 'Supervisor', 'Admin', 'Owner'] },
+    { title: 'SLA At Risk', value: metrics.slaAtRisk, icon: AlertTriangle, color: 'text-yellow-500', forRoles: ['Agent', 'Supervisor', 'Admin', 'Owner'] },
     { title: 'Overdue Tickets', value: metrics.overdueTickets, icon: Clock, color: 'text-destructive', forRoles: ['Supervisor', 'Admin', 'Owner'] },
     { title: 'Reports', value: 'Analytics', icon: AreaChart, color: 'text-blue-500', forRoles: ['Supervisor', 'Admin', 'Owner'], href: '/app/admin/reports' },
   ];
