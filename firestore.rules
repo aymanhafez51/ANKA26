@@ -23,8 +23,17 @@ service cloud.firestore {
     function isSameCompany(data) {
       let user = getUserData();
       return isAuthenticated() && (
-        user.get('role', 'Agent') == 'Owner' || 
+        isOwner() || 
         user.get('companyId', 'none') == data.get('companyId', 'none')
+      );
+    }
+    
+    function canManageEntity(data) {
+      let user = getUserData();
+      let role = user.get('role', 'Agent');
+      return isAuthenticated() && (
+        role == 'Owner' || 
+        ((role == 'Admin') && user.get('companyId', 'none') == data.get('companyId', 'none'))
       );
     }
 
@@ -35,12 +44,14 @@ service cloud.firestore {
         isOwner() || 
         getUserData().get('companyId', 'none') == resource.data.get('companyId', 'none')
       );
-      allow write: if isAdmin();
+      allow create: if canManageEntity(request.resource.data);
+      allow update, delete: if canManageEntity(resource.data);
     }
     
     match /tickets/{ticketId} {
-      allow read, write: if isAuthenticated() && isSameCompany(resource.data);
-      allow create: if isAuthenticated();
+      allow read: if isAuthenticated() && isSameCompany(resource.data);
+      allow create: if isAuthenticated() && isSameCompany(request.resource.data);
+      allow update, delete: if isAuthenticated() && isSameCompany(resource.data);
     }
     
     match /companies/{companyId} {
@@ -50,12 +61,14 @@ service cloud.firestore {
     
     match /workgroups/{id} {
       allow read: if isAuthenticated() && isSameCompany(resource.data);
-      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none'));
+      allow create: if canManageEntity(request.resource.data);
+      allow update, delete: if canManageEntity(resource.data);
     }
     
     match /ctiMappings/{id} {
       allow read: if isAuthenticated() && isSameCompany(resource.data);
-      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none'));
+      allow create: if canManageEntity(request.resource.data);
+      allow update, delete: if canManageEntity(resource.data);
     }
     
     match /notifications/{id} {
@@ -66,23 +79,28 @@ service cloud.firestore {
     // System list collections
     match /ticketCategories/{id} { 
       allow read: if isAuthenticated() && isSameCompany(resource.data); 
-      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none')); 
+      allow create: if canManageEntity(request.resource.data);
+      allow update, delete: if canManageEntity(resource.data);
     }
     match /ticketTypes/{id} { 
       allow read: if isAuthenticated() && isSameCompany(resource.data); 
-      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none')); 
+      allow create: if canManageEntity(request.resource.data);
+      allow update, delete: if canManageEntity(resource.data);
     }
     match /ticketSources/{id} { 
       allow read: if isAuthenticated() && isSameCompany(resource.data); 
-      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none')); 
+      allow create: if canManageEntity(request.resource.data);
+      allow update, delete: if canManageEntity(resource.data);
     }
     match /ticketServiceProducts/{id} { 
       allow read: if isAuthenticated() && isSameCompany(resource.data); 
-      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none')); 
+      allow create: if canManageEntity(request.resource.data);
+      allow update, delete: if canManageEntity(resource.data);
     }
     match /ticketLocations/{id} { 
       allow read: if isAuthenticated() && isSameCompany(resource.data); 
-      allow write: if isAdmin() && (isOwner() || getUserData().get('companyId', 'none') == request.resource.data.get('companyId', 'none')); 
+      allow create: if canManageEntity(request.resource.data);
+      allow update, delete: if canManageEntity(resource.data);
     }
     match /counters/{id} { 
       allow read, write: if isAuthenticated(); 

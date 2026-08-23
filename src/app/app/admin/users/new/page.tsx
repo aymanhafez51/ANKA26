@@ -15,9 +15,10 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { auth, db } from '@/lib/firebase';
+import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { initializeApp, deleteApp } from 'firebase/app';
+import { getAuth, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp, collection, query, orderBy, onSnapshot, where } from 'firebase/firestore';
 import { ALL_ROLES } from '@/config/site';
 import type { User, Role, Company } from '@/types';
@@ -112,9 +113,28 @@ export default function NewUserPage() {
 
   const onSubmit = async (data: NewUserFormValues) => {
     setIsLoading(true);
+    let secondaryApp;
     try {
-      const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
+      // Use a secondary Firebase app to create the user account.
+      // This prevents the current Admin from being signed out by the client SDK.
+      const firebaseConfig = {
+        apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+        authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+        projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+        storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+        messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+        appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+      };
+
+      const secondaryAppName = `Secondary-${Date.now()}`;
+      secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
+      const secondaryAuth = getAuth(secondaryApp);
+
+      const userCredential = await createUserWithEmailAndPassword(secondaryAuth, data.email, data.password);
       const firebaseUser = userCredential.user;
+
+      // Immediately sign out the secondary instance to be safe
+      await signOut(secondaryAuth);
 
       const userDocRef = doc(db, 'users', firebaseUser.uid);
       
@@ -131,6 +151,7 @@ export default function NewUserPage() {
         updatedAt: serverTimestamp(),
       };
 
+      // We do not await this write directly per guidelines, but chain a catch for permission errors
       setDoc(userDocRef, newUserForFirestore)
         .catch(async (serverError) => {
           const permissionError = new FirestorePermissionError({
@@ -148,12 +169,16 @@ export default function NewUserPage() {
       router.push('/app/admin/users');
 
     } catch (error: any) {
+      console.error('User creation error:', error);
       toast({
         title: 'User Creation Failed',
         description: error.message || 'Failed to create user.',
         variant: 'destructive',
       });
     } finally {
+      if (secondaryApp) {
+        await deleteApp(secondaryApp);
+      }
       setIsLoading(false);
     }
   };
@@ -199,7 +224,7 @@ export default function NewUserPage() {
                     name="companyId"
                     control={form.control}
                     render={({ field }) => (
-                      <Select onValueChange={field.onChange} value={field.value} disabled={isLoading}>
+                      <Select onValueChange={field.onChange} value={field.value || ''} disabled={isLoading}>
                         <SelectTrigger id="companyId">
                           <SelectValue placeholder="Select a company" />
                         </SelectTrigger>
