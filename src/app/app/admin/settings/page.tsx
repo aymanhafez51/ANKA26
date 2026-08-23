@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -11,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { PlusCircle, Edit, Trash2, Loader2, Info, ListFilter } from 'lucide-react';
+import { PlusCircle, Edit, Trash2, Loader2, Info, ListFilter, AlertCircle } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -53,6 +52,7 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
   const { toast } = useToast();
   const [items, setItems] = useState<TItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [indexError, setIndexError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<TItem | null>(null);
@@ -66,6 +66,7 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
   useEffect(() => {
     if (!user) return;
     setIsLoading(true);
+    setIndexError(false);
     const itemsRef = collection(db, collectionName);
     
     // Multi-tenancy filtering
@@ -77,10 +78,15 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
       const fetchedItems: TItem[] = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TItem));
       setItems(fetchedItems);
       setIsLoading(false);
+      setIndexError(false);
     }, async (error) => {
       console.error(`Error loading ${collectionName}:`, error);
-      const permissionError = new FirestorePermissionError({ path: collectionName, operation: 'list' });
-      errorEmitter.emit('permission-error', permissionError);
+      if (error.code === 'failed-precondition' && error.message.includes('index')) {
+        setIndexError(true);
+      } else {
+        const permissionError = new FirestorePermissionError({ path: collectionName, operation: 'list' });
+        errorEmitter.emit('permission-error', permissionError);
+      }
       setIsLoading(false);
     });
     return () => unsubscribe();
@@ -172,11 +178,17 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
           <CardTitle>Manage {itemNamePlural}</CardTitle>
           <CardDescription>View and manage {itemNamePlural.toLowerCase()} for your organization.</CardDescription>
         </div>
-        <Button onClick={() => handleOpenDialog()}><PlusCircle className="mr-2 h-5 w-5" /> Add {itemNameSingular}</Button>
+        <Button onClick={() => handleOpenDialog()} disabled={indexError}><PlusCircle className="mr-2 h-5 w-5" /> Add {itemNameSingular}</Button>
       </CardHeader>
       <CardContent>
         {isLoading ? (
           <div className="flex justify-center items-center h-40"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>
+        ) : indexError ? (
+          <div className="flex flex-col items-center justify-center h-40 border-2 border-dashed rounded-md bg-destructive/5 text-destructive p-6 text-center">
+            <AlertCircle className="h-10 w-10 mb-3" />
+            <p className="font-semibold">Database Indexing in Progress</p>
+            <p className="text-sm text-muted-foreground max-w-sm">Firestore is currently building the necessary indexes to filter this list by company. This usually takes 2-5 minutes. Please refresh the page shortly.</p>
+          </div>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-40 border-2 border-dashed rounded-md">
             <Info className="h-10 w-10 text-muted-foreground mb-3" /><p className="text-muted-foreground">No {itemNamePlural.toLowerCase()} found.</p>
