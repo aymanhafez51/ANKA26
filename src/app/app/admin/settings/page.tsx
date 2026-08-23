@@ -16,7 +16,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { db } from '@/lib/firebase';
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp, where } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, serverTimestamp, where } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -75,10 +75,15 @@ function ManageList<TItem extends { id: string; name: string; description?: stri
     setIndexError(false);
     const itemsRef = collection(db, collectionName);
     
-    const q = query(itemsRef, where('companyId', '==', targetCompanyId), orderBy('name', 'asc'));
+    // Prototyping Tip: We remove the orderBy('name') from the query to avoid 
+    // the requirement for a composite index. We sort in memory instead.
+    const q = query(itemsRef, where('companyId', '==', targetCompanyId));
 
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const fetchedItems: TItem[] = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TItem));
+      const fetchedItems: TItem[] = querySnapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() } as TItem))
+        .sort((a, b) => a.name.localeCompare(b.name));
+        
       setItems(fetchedItems);
       setIsLoading(false);
       setIndexError(false);
@@ -250,8 +255,11 @@ export default function SystemListsPage() {
 
   useEffect(() => {
     if (isOwner) {
-      const unsub = onSnapshot(query(collection(db, 'companies'), orderBy('name', 'asc')), (snapshot) => {
-        setCompanies(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Company)));
+      const unsub = onSnapshot(query(collection(db, 'companies')), (snapshot) => {
+        const fetched = snapshot.docs
+          .map(doc => ({ id: doc.id, ...doc.data() } as Company))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        setCompanies(fetched);
       });
       return () => unsub();
     }

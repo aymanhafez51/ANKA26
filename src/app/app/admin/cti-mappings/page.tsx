@@ -15,7 +15,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { db, storage } from '@/lib/firebase';
-import { collection, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp, where, Timestamp, setDoc } from 'firebase/firestore';
+import { collection, updateDoc, deleteDoc, doc, onSnapshot, query, serverTimestamp, where, Timestamp, setDoc } from 'firebase/firestore';
 import { ref, uploadString } from 'firebase/storage';
 import { useToast } from '@/hooks/use-toast';
 import type { CTIMapping, Company } from '@/types';
@@ -56,23 +56,14 @@ export default function CTIMappingsPage() {
   const isOwner = user?.role === 'Owner';
   const effectiveCompanyId = isOwner ? selectedCompanyId : user?.companyId;
 
-  const form = useForm<CTIMappingFormValues>({
-    resolver: zodResolver(ctiMappingSchema),
-    defaultValues: {
-      reason: '',
-      category: '',
-      type: '',
-      defaultWorkgroupId: null,
-      slaDurationHours: null,
-      breachEscalationEmail: null,
-    },
-  });
-
   useEffect(() => {
     if (!user) return;
     if (isOwner) {
-      const unsub = onSnapshot(query(collection(db, 'companies'), orderBy('name', 'asc')), (snapshot) => {
-        setCompanies(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Company)));
+      const unsub = onSnapshot(query(collection(db, 'companies')), (snapshot) => {
+        const fetched = snapshot.docs
+          .map(doc => ({ id: doc.id, ...doc.data() } as Company))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        setCompanies(fetched);
       });
       return () => unsub();
     }
@@ -89,14 +80,14 @@ export default function CTIMappingsPage() {
 
     setIsLoading(true);
     
-    const filterByCompany = (colRef: any) => 
-      query(colRef, where('companyId', '==', effectiveCompanyId), orderBy('name', 'asc'));
-
+    // Prototyping Tip: Remove orderBy from Firestore query to bypass index requirements.
+    // Use in-memory sorting instead.
     const mappingsRef = collection(db, 'ctiMappings');
-    const mappingsQuery = query(mappingsRef, where('companyId', '==', effectiveCompanyId), orderBy('reason', 'asc'));
+    const mappingsQuery = query(mappingsRef, where('companyId', '==', effectiveCompanyId));
 
     const unsubscribe = onSnapshot(mappingsQuery, (querySnapshot) => {
-      const fetchedMappings: CTIMapping[] = querySnapshot.docs.map(doc => {
+      const fetchedMappings: CTIMapping[] = querySnapshot.docs
+        .map(doc => {
           const data = doc.data();
           return { 
             id: doc.id, 
@@ -104,7 +95,9 @@ export default function CTIMappingsPage() {
             createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : data.createdAt,
             updatedAt: data.updatedAt instanceof Timestamp ? data.updatedAt.toDate().toISOString() : data.updatedAt,
           } as CTIMapping;
-      });
+        })
+        .sort((a, b) => a.reason.localeCompare(b.reason));
+        
       setMappings(fetchedMappings);
       setIsLoading(false);
     }, async (error) => {
@@ -112,20 +105,22 @@ export default function CTIMappingsPage() {
       setIsLoading(false);
     });
 
+    const filterByCompany = (colRef: any) => query(colRef, where('companyId', '==', effectiveCompanyId));
+
     const catUnsubscribe = onSnapshot(filterByCompany(collection(db, 'ticketCategories')), (snapshot) => {
-      setCategories(snapshot.docs.map(doc => doc.data().name));
+      setCategories(snapshot.docs.map(doc => doc.data().name).sort());
     }, async () => {
        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ticketCategories', operation: 'list' }));
     });
     
     const typeUnsubscribe = onSnapshot(filterByCompany(collection(db, 'ticketTypes')), (snapshot) => {
-      setTypes(snapshot.docs.map(doc => doc.data().name));
+      setTypes(snapshot.docs.map(doc => doc.data().name).sort());
     }, async () => {
       errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ticketTypes', operation: 'list' }));
     });
 
     const workgroupUnsubscribe = onSnapshot(filterByCompany(collection(db, 'workgroups')), (snapshot) => {
-      setWorkgroups(snapshot.docs.map(doc => doc.data().name));
+      setWorkgroups(snapshot.docs.map(doc => doc.data().name).sort());
     }, async () => {
       errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'workgroups', operation: 'list' }));
     });
