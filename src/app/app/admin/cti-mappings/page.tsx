@@ -56,6 +56,18 @@ export default function CTIMappingsPage() {
   const isOwner = user?.role === 'Owner';
   const effectiveCompanyId = isOwner ? selectedCompanyId : user?.companyId;
 
+  const form = useForm<CTIMappingFormValues>({
+    resolver: zodResolver(ctiMappingSchema),
+    defaultValues: {
+      reason: '',
+      category: '',
+      type: '',
+      defaultWorkgroupId: null,
+      slaDurationHours: null,
+      breachEscalationEmail: null,
+    },
+  });
+
   useEffect(() => {
     if (!user) return;
     if (isOwner) {
@@ -80,8 +92,7 @@ export default function CTIMappingsPage() {
 
     setIsLoading(true);
     
-    // Prototyping Tip: Remove orderBy from Firestore query to bypass index requirements.
-    // Use in-memory sorting instead.
+    // Memory sorting to avoid composite index requirements
     const mappingsRef = collection(db, 'ctiMappings');
     const mappingsQuery = query(mappingsRef, where('companyId', '==', effectiveCompanyId));
 
@@ -109,20 +120,14 @@ export default function CTIMappingsPage() {
 
     const catUnsubscribe = onSnapshot(filterByCompany(collection(db, 'ticketCategories')), (snapshot) => {
       setCategories(snapshot.docs.map(doc => doc.data().name).sort());
-    }, async () => {
-       errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ticketCategories', operation: 'list' }));
     });
     
     const typeUnsubscribe = onSnapshot(filterByCompany(collection(db, 'ticketTypes')), (snapshot) => {
       setTypes(snapshot.docs.map(doc => doc.data().name).sort());
-    }, async () => {
-      errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'ticketTypes', operation: 'list' }));
     });
 
     const workgroupUnsubscribe = onSnapshot(filterByCompany(collection(db, 'workgroups')), (snapshot) => {
       setWorkgroups(snapshot.docs.map(doc => doc.data().name).sort());
-    }, async () => {
-      errorEmitter.emit('permission-error', new FirestorePermissionError({ path: 'workgroups', operation: 'list' }));
     });
 
     return () => {
