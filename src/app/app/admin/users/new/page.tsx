@@ -54,6 +54,7 @@ export default function NewUserPage() {
 
   const isOwner = currentUser?.role === 'Owner';
 
+  // Strictly filter roles: Only an Owner can create another Owner.
   const rolesAvailable = useMemo(() => {
     if (isOwner) return ALL_ROLES;
     return ALL_ROLES.filter(role => role !== 'Owner');
@@ -77,27 +78,27 @@ export default function NewUserPage() {
   useEffect(() => {
     if (!currentUser) return;
 
+    const companyIdToFilter = isOwner ? null : currentUser.companyId;
+
     // Filter workgroups by company
-    const wgQuery = isOwner 
-      ? query(collection(db, 'workgroups'), orderBy('name', 'asc'))
-      : query(collection(db, 'workgroups'), where('companyId', '==', currentUser.companyId), orderBy('name', 'asc'));
+    const wgRef = collection(db, 'workgroups');
+    const wgQuery = companyIdToFilter 
+      ? query(wgRef, where('companyId', '==', companyIdToFilter), orderBy('name', 'asc'))
+      : query(wgRef, orderBy('name', 'asc'));
 
     const workgroupUnsubscribe = onSnapshot(wgQuery, (snapshot) => {
         setWorkgroups(snapshot.docs.map((doc) => doc.data().name));
-      }, (error) => {
-        console.error('Error fetching workgroups:', error);
       }
     );
     
     // Filter locations by company
-    const locQuery = isOwner
-      ? query(collection(db, 'ticketLocations'), orderBy('name', 'asc'))
-      : query(collection(db, 'ticketLocations'), where('companyId', '==', currentUser.companyId), orderBy('name', 'asc'));
+    const locRef = collection(db, 'ticketLocations');
+    const locQuery = companyIdToFilter
+      ? query(locRef, where('companyId', '==', companyIdToFilter), orderBy('name', 'asc'))
+      : query(locRef, orderBy('name', 'asc'));
 
     const locationUnsubscribe = onSnapshot(locQuery, (snapshot) => {
         setLocations(snapshot.docs.map((doc) => doc.data().name));
-      }, (error) => {
-        console.error('Error fetching locations:', error);
       }
     );
 
@@ -121,7 +122,7 @@ export default function NewUserPage() {
     let secondaryApp;
     try {
       // Use a secondary Firebase app to create the user account.
-      // This prevents the current Admin from being signed out by the client SDK.
+      // This prevents the current session from being disrupted by the client SDK.
       const firebaseConfig = {
         apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
         authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
@@ -156,8 +157,7 @@ export default function NewUserPage() {
         updatedAt: serverTimestamp(),
       };
 
-      // We do not await this write directly per guidelines, but chain a catch for permission errors
-      setDoc(userDocRef, newUserForFirestore)
+      await setDoc(userDocRef, newUserForFirestore)
         .catch(async (serverError) => {
           const permissionError = new FirestorePermissionError({
             path: userDocRef.path,
@@ -169,7 +169,7 @@ export default function NewUserPage() {
 
       toast({
         title: 'User Created Successfully',
-        description: `User ${data.name} has been created.`,
+        description: `User ${data.name} has been created and assigned the ${data.role} role.`,
       });
       router.push('/app/admin/users');
 
@@ -177,7 +177,7 @@ export default function NewUserPage() {
       console.error('User creation error:', error);
       toast({
         title: 'User Creation Failed',
-        description: error.message || 'Failed to create user.',
+        description: error.message || 'An unexpected error occurred during user creation.',
         variant: 'destructive',
       });
     } finally {
@@ -193,12 +193,12 @@ export default function NewUserPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight font-headline">Create New User</h1>
-          <p className="text-muted-foreground">Add a new user to {isOwner ? 'the system' : 'your company'}.</p>
+          <p className="text-muted-foreground">Register a new team member for {isOwner ? 'the system' : 'your organization'}.</p>
         </div>
         <Button variant="outline" asChild>
           <Link href="/app/admin/users">
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to User List
+            Back to Directory
           </Link>
         </Button>
       </div>
@@ -206,8 +206,8 @@ export default function NewUserPage() {
       <form onSubmit={form.handleSubmit(onSubmit)}>
         <Card className="shadow-xl">
           <CardHeader>
-            <CardTitle>User Details</CardTitle>
-            <CardDescription>Provide the necessary information for the new account.</CardDescription>
+            <CardTitle>User Profile</CardTitle>
+            <CardDescription>Enter the basic account details and assign permissions.</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-4">
@@ -222,16 +222,16 @@ export default function NewUserPage() {
                 {form.formState.errors.email && <p className="text-sm text-destructive mt-1">{form.formState.errors.email.message}</p>}
               </div>
 
-              {isOwner && (
+              {isOwner ? (
                 <div>
-                  <Label htmlFor="companyId">Company</Label>
+                  <Label htmlFor="companyId">Assign Company</Label>
                   <Controller
                     name="companyId"
                     control={form.control}
                     render={({ field }) => (
                       <Select onValueChange={field.onChange} value={field.value || ''} disabled={isLoading}>
                         <SelectTrigger id="companyId">
-                          <SelectValue placeholder="Select a company" />
+                          <SelectValue placeholder="-- Select Company --" />
                         </SelectTrigger>
                         <SelectContent>
                           {companies.map((c) => (
@@ -243,6 +243,11 @@ export default function NewUserPage() {
                   />
                   {form.formState.errors.companyId && <p className="text-sm text-destructive mt-1">{form.formState.errors.companyId.message}</p>}
                 </div>
+              ) : (
+                 <div className="p-3 bg-muted/50 rounded-md border border-dashed">
+                    <Label className="text-xs uppercase text-muted-foreground">Current Company Context</Label>
+                    <p className="font-semibold text-sm">{currentUser?.companyId || 'N/A'}</p>
+                 </div>
               )}
 
               <div>
@@ -253,7 +258,7 @@ export default function NewUserPage() {
                   render={({ field }) => (
                     <Select onValueChange={(value) => field.onChange(value === 'none' ? null : value)} value={field.value || 'none'} disabled={isLoading}>
                       <SelectTrigger id="workgroup">
-                        <SelectValue placeholder="Select a workgroup" />
+                        <SelectValue placeholder="Select workgroup..." />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">-- No Workgroup --</SelectItem>
@@ -269,14 +274,14 @@ export default function NewUserPage() {
 
             <div className="space-y-4">
               <div>
-                <Label htmlFor="role">Role</Label>
+                <Label htmlFor="role">Role Permission</Label>
                 <Controller
                   name="role"
                   control={form.control}
                   render={({ field }) => (
                     <Select onValueChange={field.onChange} value={field.value} disabled={isLoading}>
                       <SelectTrigger id="role">
-                        <SelectValue placeholder="Select a role" />
+                        <SelectValue placeholder="Select role tier" />
                       </SelectTrigger>
                       <SelectContent>
                         {rolesAvailable.map((role) => (
@@ -290,7 +295,7 @@ export default function NewUserPage() {
               </div>
 
               <div>
-                <Label htmlFor="password">Password</Label>
+                <Label htmlFor="password">Initial Password</Label>
                 <Input id="password" type="password" {...form.register('password')} placeholder="••••••••" disabled={isLoading} />
                 {form.formState.errors.password && <p className="text-sm text-destructive mt-1">{form.formState.errors.password.message}</p>}
               </div>
@@ -308,7 +313,7 @@ export default function NewUserPage() {
                             <Switch checked={field.value} onCheckedChange={field.onChange} disabled={isLoading} />
                         )}
                     />
-                    <Label>Active Status</Label>
+                    <Label>Enabled / Active</Label>
                 </div>
             </div>
           </CardContent>
